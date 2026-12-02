@@ -2,12 +2,12 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="build-id" content="v519-20261129">
+<meta name="build-id" content="v520-20261202">
 <meta name="robots" content="noindex,nofollow,noarchive">
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
 <meta http-equiv="Pragma" content="no-cache">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#050607">
-<title>Stop Out positioning｜デラポジ Pro v519</title>
+<title>Stop Out positioning｜デラポジ Pro v520</title>
 <style>
 :root{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",sans-serif}
 *{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#111}.app{max-width:760px;margin:auto;padding:16px}
@@ -836,7 +836,7 @@ h1 { margin-bottom: 2px !important; line-height: 1.02 !important; }
 </style></head>
 <body>
 <div class="app" id="appRoot">
-<h1>DeadLine positioning <span style="font-size:11px;color:#8b96a5;font-weight:700">v519</span></h1>
+<h1>DeadLine positioning <span style="font-size:11px;color:#8b96a5;font-weight:700">v520</span></h1>
 <div class="nav"><button id="navLC" class="active" type="button">LC</button><button id="navPnl" class="secondary" type="button">損益</button><button id="navCompare" class="secondary" type="button">口座比較</button></div>
 <div id="pageLC" class="page active">
 
@@ -1369,7 +1369,7 @@ function markMediaImportFailed(){
 window.__ocrReady = false;
 window.__ocrPromise = null;
 window.__BUNDLED_OCR_REQUIRED__=true;
-window.__ocrLoadStrategy = 'Bundled OCR + Blob Worker diagnostics'; window.__NETWORK_BUILD__='v519-20261129';
+window.__ocrLoadStrategy = 'Bundled OCR + Blob Worker diagnostics'; window.__NETWORK_BUILD__='v520-20261202';
 function loadScript(src,timeout=12000){
   window.__ocrScriptLoads=window.__ocrScriptLoads||{};
   if(window.Tesseract)return Promise.resolve();
@@ -1584,8 +1584,8 @@ function videoSamplingRegressionTest(){
     times.length===4&&pos>=2&&
     rescue.length===2&&rescue[0]===.64&&rescue[1]===.82};
 }
-window.__DEPLOYMENT_STATE__={build:'v519-20261129',controlledByServiceWorker:!!navigator.serviceWorker?.controller,url:location.href};
-window.__APP_BUILD__='v519-20261129';
+window.__DEPLOYMENT_STATE__={build:'v520-20261202',controlledByServiceWorker:!!navigator.serviceWorker?.controller,url:location.href};
+window.__APP_BUILD__='v520-20261202';
 window.__XM_CACHE_RESET_V81=true;
 window.__VIDEO_REGRESSION_FIXTURE__={
   duration:10.035,
@@ -1606,7 +1606,7 @@ function deploymentReloadWhenIdle(url){
   // GitHub Pages + iOS Safari can each retain stale HTML. Starting with v205,
   // verify the actually served index.html using a cache-busting request, and
   // clear only this app's legacy SW/Cache entries once per build.
-  const BUILD='v519-20261129', SHORT='v519';
+  const BUILD='v520-20261202', SHORT='v520';
   const status=()=>document.getElementById('deployStatus');
   const setStatus=(html)=>{const el=status();if(el)el.innerHTML=html};
   try{
@@ -2609,7 +2609,23 @@ async function verifyOutlierDisplayedPnlCells(worker,canvas,text,restorePsm){
   const ratios=evidence.rows.map(r=>{const d=Math.abs(r.price-r.close)*r.lot;return Math.abs(r.price-r.close)>Math.max(1e-7,Math.abs(r.close)*1e-5)&&d>0?Math.abs(r.pnl)/d:null}),valid=ratios.filter(v=>v>0).sort((a,b)=>a-b);
   if(valid.length<3)return;
   const median=valid[Math.floor(valid.length/2)],suspects=ratios.map((v,i)=>v!==null&&(v<median/4||v>median*4)?i:-1).filter(i=>i>=0);
-  if(!suspects.length)return;
+  let reconciledTotal=null;
+  if(!suspects.length){
+    const account=parseAccountSnapshotFromText(text);
+    if(![account.balance,account.equity,account.margin,account.free].every(Number.isFinite)||
+       !hasCoherentJpyAccountIdentity(text,account)||
+       !evidence.rows.every(r=>r.close===evidence.rows[0].close))return;
+    const header=account.equity-account.balance-(account.credit||0);
+    const residual=evidence.rows.reduce((sum,row)=>sum+row.pnl,0)-header;
+    if(Math.abs(residual)<=2)return;
+    const candidates=evidence.rows.map((row,i)=>{
+      const expected=row.pixelSign*Math.abs(row.price-row.close)*row.lot*median;
+      return ratios[i]!==null&&Math.abs(row.pnl-expected-residual)<=2?i:-1;
+    }).filter(i=>i>=0);
+    if(candidates.length!==1)return;
+    suspects.push(candidates[0]);
+    reconciledTotal=header;
+  }
   const proof={text:String(text),rows:evidence.rows.map(r=>({...r})),rejected:true};canvas.__verifiedDisplayedPnlCells=proof;
   if(suspects.length>2)return;
   const bands=detectVisualTradeRowBands(canvas);let complete=true;
@@ -2631,6 +2647,10 @@ async function verifyOutlierDisplayedPnlCells(worker,canvas,text,restorePsm){
       (window.__PNL_PIXEL_RECHECK__??=[]).push({price:row.price,before:row.pnl,after:signed,source:'same-frame-cell-two-segmentation-modes',independentFrameCount:1});
     }
   }finally{await worker.setParameters({tessedit_pageseg_mode:String(restorePsm),tessedit_char_whitelist:''});}
+  if(reconciledTotal!==null&&(!complete||Math.abs(proof.rows.reduce((sum,row)=>sum+row.pnl,0)-reconciledTotal)>2)){
+    delete canvas.__verifiedDisplayedPnlCells;
+    return;
+  }
   proof.rejected=!complete;
 }
 
@@ -3527,9 +3547,11 @@ function alignQuotePriceGlyphs(source,x,y,w,h){
  ctx.putImageData(image,0,0);const groups=[];
  for(const q of hits){const last=groups.at(-1);if(last&&q.x-last.right<=2){last.right=q.x;last.top=Math.min(last.top,q.top);last.bottom=Math.max(last.bottom,q.bottom)}else groups.push({left:q.x,right:q.x,top:q.top,bottom:q.bottom});}
  if(groups.length<5||groups.length>10)return null;
- const maxH=Math.max(...groups.map(g=>g.bottom-g.top+1)),parts=groups.map(g=>{const gh=g.bottom-g.top+1,gw=g.right-g.left+1,dot=gh<maxH*.27&&gw<maxH*.35,oh=dot?10:80;return {...g,width:Math.max(5,Math.round(gw*oh/gh)),height:oh};});
+ const maxH=Math.max(...groups.map(g=>g.bottom-g.top+1)),parts=groups.map(g=>{const gh=g.bottom-g.top+1,gw=g.right-g.left+1,dot=gh<maxH*.27&&gw<maxH*.35,oh=dot?10:80;return {...g,width:Math.max(5,Math.round(gw*oh/gh)),height:oh,dot};});
  const out=document.createElement('canvas');out.width=parts.reduce((n,p)=>n+p.width+8,30);out.height=110;
  const o=out.getContext('2d');o.fillStyle='#fff';o.fillRect(0,0,out.width,out.height);let at=15;
+ const marks=parts.flatMap((p,i)=>p.dot?[i]:[]);
+ if(marks.length===1)out.quoteDecimal={index:marks[0],digits:parts.length-1};
  for(const p of parts){o.drawImage(c,p.left,p.top,p.right-p.left+1,p.bottom-p.top+1,at,95-p.height,p.width,p.height);at+=p.width+8;}
  return out;
 }
@@ -3569,8 +3591,22 @@ async function repairFxQuoteRows(worker,source,data,psm){
  const symbols=[currentSymbol,cfg().quote+'JPY#'].filter((v,i,a)=>a.indexOf(v)===i&&(ensureSpec(v).type==='fx'||v==='GOLD#')),out={};
  for(const symbol of symbols){
   const raw=extractAllQuotesText(data?.text||'')[symbol];let ev=readFxSpreadEvidence(data?.text,symbol,raw);
-  const label=(data?.words||[]).find(w=>normalizeSymbol(w.text)===symbol),box=label?.bbox;
-  if(!ev.ok&&ev.present&&raw&&box&&hasCompleteFxQuoteDigits(data?.text,symbol,raw)){const points=await readPrintedFxSpread(worker,source,data,box,psm);if(points>0&&Math.abs((raw.ask-raw.bid)/ev.point-points)<.025){ev={...ev,points,ok:true,source:'same-frame-printed-spread-crop'};(window.__FX_SPREAD_REOCR_AUDIT??=[]).push({symbol,points,verified:ev.ok});}}
+  // Safari's Tesseract build may expose a symbol only in line-level boxes.
+  // Use the actual OCR geometry, never an assumed row index.
+  const label=(data?.words||[]).find(w=>normalizeSymbol(String(w.text||'').replace(/[^A-Za-z#]/g,''))===symbol)
+    ||(data?.lines||[]).find(w=>new RegExp('(?:^|\\s)'+symbol+'(?:\\s|$)','i').test(String(w.text||'')));
+  const box=label?.bbox;
+  const point=Number(ensureSpec(symbol).point||(/JPY#$/i.test(symbol)?.001:.00001));
+  // A missing/garbled clock or spread in the full-frame OCR is not proof of
+  // an absent printed spread. Read the physical row's spread crop separately.
+  // Do not accept any pair without independent spread evidence.
+  if(box&&!ev.present){
+    const printed=await readPrintedFxSpread(worker,source,data,box,psm);
+    if(Number.isInteger(printed)&&printed>0&&printed<10000){
+      ev={present:true,ok:!!raw&&Math.abs((raw.ask-raw.bid)/point-printed)<.025,points:printed,point,source:'same-frame-printed-spread-crop'};
+      (window.__FX_SPREAD_REOCR_AUDIT??=[]).push({symbol,points:printed,verified:ev.ok});
+    }
+  }
   if(ev.ok&&hasCompleteFxQuoteDigits(data?.text,symbol,raw)){out[symbol]={...raw,pointEvidence:ev};continue;}
   if(!box||!ev.present)continue;
   const w=source.width,h=source.height,y0=Math.max(0,Math.floor(box.y0-h*.015)),y1=Math.min(h,Math.ceil(box.y1+h*.008));
@@ -3581,7 +3617,15 @@ async function repairFxQuoteRows(worker,source,data,psm){
     const crop=alignQuotePriceGlyphs(source,Math.floor(w*x0),y0,Math.floor(w*(x1-x0)),y1-y0);
     if(!crop){values.push(null);continue;}
     const raw=String((await boundedOcrRecognition(worker,crop))?.data?.text||'').trim();text+=raw+' ';
-    values.push(/^\d+\.\d+$/.test(raw)?Number(raw):null);
+    const digits=normalizeSymbol(symbol)==='GOLD#'?2:/JPY#$/i.test(symbol)?3:5;
+    const decimal=crop.quoteDecimal;
+    // Restore a separator only when its own glyph was seen and every digit
+    // on either side was read. The separately printed spread still must agree.
+    const recovered=decimal&&/^\d+$/.test(raw)&&raw.length===decimal.digits&&
+      decimal.index===raw.length-digits&&decimal.index>0
+      ?raw.slice(0,decimal.index)+'.'+raw.slice(decimal.index):'';
+    const price=/^\d+\.\d+$/.test(raw)?raw:recovered;
+    values.push(price?Number(price):null);
    }
   }finally{await worker.setParameters({tessedit_pageseg_mode:String(psm),tessedit_char_whitelist:''});}
   const q=values.every(x=>x>0)?{bid:values[0],ask:values[1]}:null;
@@ -4517,8 +4561,24 @@ function readStaticTradeEndEvidence(canvas,text,boundary,displayed){
  if(new Set(rows.map(key)).size!==rows.length||!rows.every(o=>money.filter(m=>key(m)===key(o)).length===1))return null;
  const floating=account.equity-account.balance-(account.credit||0),sum=money.reduce((a,x)=>a+Number(x.pnl),0);
  if(!Number.isFinite(sum)||!Number.isFinite(floating)||Math.abs(sum-floating)>Math.max(150,Math.abs(floating)*.005))return null;
+ const blankFraction=readStaticTradeBlankTail(canvas,bands,Math.abs(sum-floating)<=2);
+ if(blankFraction===null)return null;
+ return {fingerprint:canonicalPositionFingerprint(rows),count:rows.length,source:'blank-trade-tail-exact-rows-and-account-pnl',pnlResidual:sum-floating,blankFraction};
+}
+// Visual evidence can select a candidate frame, but cannot certify the list.
+function readStaticTradeBlankTail(canvas,bands,exactPnl=false){
+ if(!bands.length)return null;
  const w=canvas.width,h=canvas.height,last=bands.at(-1),y0=Math.ceil(last.bottom+h*.045),y1=Math.floor(h*.90);
- if(y1-y0<h*.12)return null;
+ if(y1-y0<h*.12){
+  // A dense stationary list can end close to the tab bar. Require a
+  // full visible slot for the next label, supported by uniform row pitch
+  // and exact account/row P&L reconciliation on this very frame.
+  if(!exactPnl||bands.length<6)return null;
+  const tail=bands.slice(-5),gaps=tail.slice(1).map((b,i)=>b.center-tail[i].center);
+  const pitch=Math.min(...gaps),maxPitch=Math.max(...gaps),labelHeight=Math.max(...tail.map(b=>b.bottom-b.top+1));
+  if(pitch<h*.04||maxPitch>pitch*1.08||
+     y0>last.top+pitch-2||y1<last.bottom+maxPitch+2||y1-y0<Math.max(pitch*.75,labelHeight*2))return null;
+ }
  try{
   const d=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
   let dark=0,light=0,other=0,total=0;
@@ -4526,10 +4586,11 @@ function readStaticTradeEndEvidence(canvas,text,boundary,displayed){
    const k=(y*w+x)*4,r=d[k],g=d[k+1],b=d[k+2],v=(r+g+b)/3;
    if(v<40)dark++;else if(v>235)light++;else other++;total++;
   }
-  if(total<100||Math.max(dark,light)/total<.9975)return null;
-  return {fingerprint:canonicalPositionFingerprint(rows),count:rows.length,source:'blank-trade-tail-exact-rows-and-account-pnl',pnlResidual:sum-floating,blankFraction:Math.max(dark,light)/total};
+  const fraction=Math.max(dark,light)/total;
+  return total>=100&&fraction>=.9975?fraction:null;
  }catch(_){return null}
 }
+
 // A scrollbar thumb is navigation evidence, not proof that all rows ended.
 // For a scrolled Trade list require the actual full-width blank tail below the
 // last complete row, repeated at independent video instants.
@@ -4558,6 +4619,19 @@ function hasIndependentScrolledTradeEnd(frame,results,rows){
  if(frame?.scrollBoundary!=='bottom'||frame?.scrolledTradeEnd?.fingerprint!==fp)return false;
  const times=[...new Set((results||[]).filter(r=>r.scrollBoundary==='bottom'&&r.scrolledTradeEnd?.fingerprint===fp).map(r=>Number(r.time)).filter(Number.isFinite))].sort((a,b)=>a-b);
  return times.length>=3&&times.at(-1)-times[0]>=.4;
+}
+// An OCR P/L crop can fail in one frame even when the independent pixels
+// prove an unchanged full viewport. Require 3 distinct video times, identical
+// parsed identities, a blank pixel tail at each time, and at least one frame
+// with the original independent account/P&L reconciliation. Never accept
+// OCR repetition from the same physical frame as independent evidence.
+function hasIndependentStaticTailWithPnlAnchor(frame,results,rows){
+ const fp=canonicalPositionFingerprint(rows);
+ if(!frame?.staticTailEvidence||frame.staticTailEvidence.fingerprint!==fp)return false;
+ const matching=(results||[]).filter(r=>r.scrollBoundary==='none'&&r.staticTailEvidence?.fingerprint===fp&&r.staticTailEvidence.count===rows.length);
+ const times=[...new Set(matching.map(r=>Number(r.time)).filter(Number.isFinite))].sort((a,b)=>a-b);
+ if(times.length<3||times.at(-1)-times[0]<.4)return false;
+ return matching.some(r=>r.staticTradeEnd?.fingerprint===fp&&r.staticTradeEnd.count===rows.length);
 }
 function hasIndependentStaticTradeEnd(frame,results,rows){
  const fp=canonicalPositionFingerprint(rows),e=frame?.staticTradeEnd;
@@ -4634,8 +4708,8 @@ function recoverTrustedVideoPositionBasket(results,mergedText=''){
     // image share its proven boundary. Never borrow it from another instant.
     const verifiedOrderBoundary=verifiedOrders.authoritative&&verifiedOrders.terminalConfirmed&&(orderPixelsVerified(r)||Number.isFinite(r.frameIndex)&&(results||[]).some(peer=>peer!==r&&peer.frameIndex===r.frameIndex&&Math.abs(Number(peer.time)-Number(r.time))<1e-6&&orderPixelsVerified(peer)));
     const hasOrderBoundary=hasExplicitPendingSectionBoundary(text)||hasVerifiedStaticPositionToOrderBoundary(r,text,parsedFrame,account,rows)||verifiedOrderBoundary;
-    const hasTerminalBoundary=hasIndependentScrolledTradeEnd(r,results,rows)||hasIndependentStaticTradeEnd(r,results,rows);
-    candidates.push({rows,time:Number(r?.time||0),frameIndex:Number.isFinite(r?.frameIndex)?r.frameIndex:null,hasAccountBoundary,hasOrderBoundary,hasTerminalBoundary,hasScrollableViewport:r?.scrollBoundary==='top'||r?.scrollBoundary==='middle'});
+    const hasTerminalBoundary=hasIndependentScrolledTradeEnd(r,results,rows)||hasIndependentStaticTradeEnd(r,results,rows)||hasIndependentStaticTailWithPnlAnchor(r,results,rows);
+    candidates.push({rows,time:Number(r?.time||0),frameIndex:Number.isFinite(r?.frameIndex)?r.frameIndex:null,hasAccountBoundary,hasOrderBoundary,hasTerminalBoundary,hasScrollableViewport:r?.scrollBoundary==='top'||r?.scrollBoundary==='middle',staticTailEvidence:r?.staticTailEvidence});
   }
   if(candidates.length){
     const allObserved=new Map();
@@ -4888,6 +4962,36 @@ function readPendingPixelBoundary(canvas,text,boundary='none',sourcePendingLabel
  return {count:rows.length,barTop:bar.top,barBottom:bar.bottom,lastBottom:lastBand.bottom,blankTail:true,source:'mt5-contrast-section-bar-labeled-orders-and-empty-tail-pixels'};
 }
 function countVisualTradeRows(canvas){return detectVisualTradeRowBands(canvas).length}
+const videoRowCropInputs = new WeakMap();
+async function prepareVideoRowRescueInput(source,band){
+  const frame=videoRowCropInputs.get(source);
+  if(frame && frame.budget.importToken!==window.__mediaImportToken)throw new Error('STALE_MEDIA_OBJECT');
+  if(!frame || frame.width!==source.width || frame.height!==source.height){
+    return makeTradeRowRescueCanvas(source,band);
+  }
+  // This private canvas is the immutable decoded copy of one frame.
+  // Key only its region. Recognition still runs independently under every PSM.
+  const key=band.top+'|'+band.bottom;
+  const saved=frame.crops.get(key);
+  if(saved){
+    window.__STAGE254_ROW_RASTER_HITS__=++frame.budget.hits;
+    return saved;
+  }
+  const crop=makeTradeRowRescueCanvas(source,band);
+  if(typeof crop.toBlob!=='function'||frame.budget.bytes>=2000000)return crop;
+  let timer;
+  const png=await new Promise(resolve=>{
+    timer=setTimeout(()=>resolve(null),350);
+    crop.toBlob(resolve);
+  }).catch(()=>null).finally(()=>clearTimeout(timer));
+  if(frame.budget.importToken!==window.__mediaImportToken)throw new Error('STALE_MEDIA_OBJECT');
+  if(!png || !png.size || png.type!=='image/png')return crop;
+  if(frame.budget.bytes+png.size<=2000000 && !frame.crops.has(key)){
+    frame.crops.set(key,png);
+    frame.budget.bytes+=png.size;
+  }
+  return png;
+}
 function makeTradeRowRescueCanvas(source,band){
   const w=source.width,h=source.height;
   const x=0,y=Math.max(0,band.top-Math.round(h*.016));
@@ -4914,9 +5018,8 @@ async function rescueMissingTradeRows(worker,source,rawText,visualBands,previous
   // demonstrate missing OCR. This avoids a heavy second full-video pass.
   for(const band of visualBands.slice(0,10)){
     if(known.size>=visualBands.length)break;
-    const crop=makeTradeRowRescueCanvas(source,band);
     let t='';
-    try{t=String((await boundedOcrRecognition(worker,crop))?.data?.text||'')}catch(e){break}
+    try{t=String((await boundedOcrRecognition(worker,()=>prepareVideoRowRescueInput(source,band)))?.data?.text||'')}catch(e){break}
     const parsed=parseOCR(t);
     window.__ROW_RESCUE_DEBUG.push({y:band.center,text:t.slice(0,250),positions:parsed.positions.length,pending:parsed.pending.length});
     const rows=[...(parsed.positions||[]),...(parsed.pending||[])];
@@ -5793,6 +5896,11 @@ function rescueCurrentQuoteFromMergedText(text,symbol=currentSymbol){
   const all=extractAllQuotesText(String(text||''));
   const q=all[normalizeSymbol(symbol)]||all[symbol]||null;
   if(!q||!quoteSanity(symbol,q,quoteStore[symbol]||priceStore[symbol]))return null;
+  // Do not bypass the printed MT5 spread verification during quote rescue.
+  // A dropped superscript final digit can yield plausible prices but a wrong
+  // spread (e.g. 0.83320/0.83382 versus 56 printed points).
+  const printed=readFxSpreadEvidence(text,symbol,q);
+  if(printed.present&&!printed.ok)return null;
   const c=ensureSpec(symbol),rel=q.bid>0?(q.ask-q.bid)/q.bid:1;
   const max=c.type==='fx'?0.001:c.type==='index'?0.005:c.type==='crypto'?0.02:c.type==='cfd'?0.0015:0.001;
   if(!(q.bid>0&&q.ask>q.bid&&rel<=max))return null;
@@ -5805,43 +5913,68 @@ function rescueUsdJpyFromMergedText(text){
   const rel=(q.ask-q.bid)/q.bid;
   return rel<=0.001?+q.bid:null;
 }
-function makeQuoteFocusCanvas(source){
+function makeQuoteFocusCanvas(source, band='upper'){
   if(!source?.width||!source?.height)return source;
   const w=source.width,h=source.height;
-  const cropH=Math.max(1,Math.round(h*0.44));
-  const scale=Math.min(1.8,1800/Math.max(1,w));
+  // GBPJPY may be in the middle of a scrolled MT5 Quotes list.
+  // Preserve the symbol, both printed prices and the separate spread row.
+  const top=band==='middle'?Math.round(h*.25):band==='reference-row'?Math.round(h*.32):0;
+  const bottom=band==='middle'?Math.round(h*.72):band==='reference-row'?Math.round(h*.53):Math.round(h*.55);
+  const cropH=Math.max(1,bottom-top);
+  const scale=Math.min(band==='reference-row'?3.2:2.3,2600/Math.max(1,w));
   const c=document.createElement('canvas');
   c.width=Math.max(1,Math.round(w*scale));
   c.height=Math.max(1,Math.round(cropH*scale));
   const ctx=c.getContext('2d',{willReadFrequently:true});
-  ctx.drawImage(source,0,0,w,cropH,0,0,c.width,c.height);
+  ctx.drawImage(source,0,top,w,cropH,0,0,c.width,c.height);
   return c;
 }
 async function rescueVideoQuoteWithEarlyFrame(T,file,sources,sharedWorker,onProgress){
-  const early=(Array.isArray(sources)?sources:[])
-    .filter(x=>!x?.isControlCenter&&Number(x?.fraction)<0.50)
-    .sort((a,b)=>Number(a?.fraction||0)-Number(b?.fraction||0));
+  // The 8 selected OCR anchors can include only one or two early Quotes frames.
+  // The video pre-scan already holds more real, time-stamped frames. Reuse them
+  // instead of requiring three confirmations from an insufficient source set.
+  const allSources=Array.isArray(sources?.candidateSources)&&sources.candidateSources.length
+    ?sources.candidateSources:(Array.isArray(sources)?sources:[]);
+  const early=allSources.filter(x=>!x?.isControlCenter&&Number(x?.fraction)<0.48)
+    .sort((a,b)=>Number(a?.time||0)-Number(b?.time||0));
   if(!early.length)return [];
-  const base=early[0];
+  const refSymbol=cfg().quote==='JPY'?null:cfg().quote+'JPY#';
+  const selected=[];
+  for(const frame of early){
+    const t=Number(frame.time);
+    if(!Number.isFinite(t)||selected.some(x=>Math.abs(Number(x.time)-t)<.42))continue;
+    selected.push(frame);
+    if(selected.length>=4)break;
+  }
+  // Do not manufacture additional observations when the video has fewer
+  // than three genuinely different visible quote frames.
+  window.__QUOTE_RESCUE_SOURCE_AUDIT={available:early.length,selected:selected.map(x=>({time:x.time,fraction:x.fraction}))};
   let r=await recognizeFileFrames(T,file,'order',m=>{
     if(m.status==='recognizing text')onProgress?.(Math.round((m.progress||0)*100));
-  },[base],sharedWorker);
+  },selected,sharedWorker);
   r=filterUsableOCRResults(r);
   const merged=mergeParsedResults(r).rawText||'';
-  const hasCurrent=!!rescueCurrentQuoteFromMergedText(merged,currentSymbol);
-  const hasUsd=cfg().quote!=='USD'||!!rescueUsdJpyFromMergedText(merged);
-  if(hasCurrent&&hasUsd)return r;
-  const focus={
-    canvas:makeQuoteFocusCanvas(base.canvas),
-    time:base.time,
-    fraction:base.fraction,
-    frameIndex:base.frameIndex,
-    isControlCenter:false,
-    quoteFocus:true
-  };
-  let q=await recognizeFileFrames(T,file,'order',m=>{
+  const quotes=aggregateVideoQuotes(r);
+  const hasCurrent=!!quotes[currentSymbol]||!!rescueCurrentQuoteFromMergedText(merged,currentSymbol);
+  const hasReference=!refSymbol||!!quotes[refSymbol]; // Require fully validated frame-based reference before stopping OCR.
+  // Do not accept a single-frame merged-text reference as sufficient proof.
+  // GBPJPY 92-point spread exceeds the strict 80-point threshold and requires
+  // independent frame-level printed-spread verification.
+  const verifiedRef=!refSymbol||!!quotes[refSymbol];
+  if(hasCurrent&&hasReference&&verifiedRef)return r;
+  // A wide-spread FX reference requires three independent frame times.
+  // OCR the quote strip in EACH selected frame, not only the first.
+  // Keep original timestamps and never fabricate a quote or spread.
+  const focusFrames=selected.flatMap(base=>['upper','middle'].map(band=>({
+    canvas:makeQuoteFocusCanvas(base.canvas,band),time:base.time,
+    fraction:base.fraction,frameIndex:base.frameIndex,
+    isControlCenter:false,quoteFocus:true,quoteBand:band
+  })));
+  // Quote strips are sparse text, not dense trade tables. PSM 11 retains
+  // separated symbol / Bid / Ask / printed-spread lines on iPhone MT5.
+  let q=await recognizeFileFrames(T,file,'price',m=>{
     if(m.status==='recognizing text')onProgress?.(Math.round((m.progress||0)*100));
-  },[focus],sharedWorker);
+  },focusFrames,sharedWorker);
   q=filterUsableOCRResults(q);
   return [...r,...q];
 }
@@ -6122,15 +6255,22 @@ function prepareVideoFramePresentation(video,target,timeoutMs=300){
 function lateStaticVerificationFractions(candidates){
  const valid=(candidates||[]).filter(x=>!x.isControlCenter&&x.scrollBoundary==='none'&&x.fraction>=.65&&x.canvas).sort((a,b)=>a.time-b.time);
  const latest=valid.at(-1);if(!latest)return [];
- const bands=detectVisualTradeRowBands(latest.canvas);if(!bands.length)return [];
- const same=valid.filter(x=>{if(latest.time-x.time>.9)return false;const a=detectVisualTradeRowBands(x.canvas);return a.length===bands.length&&a.every((b,i)=>Math.abs(b.center-bands[i].center)<=x.canvas.height*.01)});
- if(same.length<2||same.length>=3&&same.at(-1).time-same[0].time>=.4)return [];
- const first=same[0],scale=first.fraction>0?first.time/first.fraction:0;
+ const bands=detectVisualTradeRowBands(latest.canvas);
+ const same=bands.length?valid.filter(x=>{if(latest.time-x.time>.9)return false;const a=detectVisualTradeRowBands(x.canvas);return a.length===bands.length&&a.every((b,i)=>Math.abs(b.center-bands[i].center)<=x.canvas.height*.01)}):[];
+ if(same.length>=3&&same.at(-1).time-same[0].time>=.4)return [];
+ // A transition or an obscured end can leave just one clear static frame.
+ // Sample around its visible blank tail; the later OCR gates are unchanged.
+ const first=same.length>=2?same[0]:valid.find(x=>readStaticTradeBlankTail(x.canvas,detectVisualTradeRowBands(x.canvas))!==null);
+ if(!first)return [];
+ const scale=first.fraction>0?first.time/first.fraction:0;
  if(!(scale>0))return [];
- return [.30,.60].map(delta=>(first.time-delta)/scale).filter(f=>f>.5&&!(candidates||[]).some(x=>Math.abs(x.time-f*scale)<.08)).slice(0,2);
+ const offsets=same.length>=2?[-.30,-.60]:[-.45,.30];
+ return offsets.map(delta=>(first.time+delta)/scale).filter(f=>f>.5&&(same.length>=2||f<.98)&&!(candidates||[]).some(x=>Math.abs(x.time-f*scale)<.08)).slice(0,2);
 }
 async function videoFrameSources(file,maxFrames=60,onProgress=null){
   window.__VIDEO_CAPTURE_AUDIT=null;
+  window.__VIDEO_CAPTURE_FAILURE=null;
+  let captureStage='initializing',captureFrame=-1,captureTarget=null;
   window.__ACCOUNT_HEADER_RESCUE_AUDIT__=null;
   window.__COVERAGE_RECOVERY_AUDIT=null;
   if(!(file instanceof Blob) || !file.size) throw new Error('VIDEO_FILE_INVALID');
@@ -6149,9 +6289,9 @@ async function videoFrameSources(file,maxFrames=60,onProgress=null){
     let done=false;const finish=(err)=>{if(done)return;done=true;clearTimeout(timer);v.removeEventListener(type,onOk);v.removeEventListener('error',onErr);err?reject(err):resolve()};
     const timer=setTimeout(()=>{
       if(minReadyState>0&&v.readyState>=minReadyState)finish();
-      else finish(new Error(`VIDEO_${type.toUpperCase()}_TIMEOUT`));
+      else finish(new Error(`VIDEO_${type.toUpperCase()}_TIMEOUT_READY_${v.readyState}_NETWORK_${v.networkState}_MEDIA_${v.error?.code||0}`));
     },timeout);
-    const onOk=()=>finish();const onErr=()=>finish(new Error(`VIDEO_${type.toUpperCase()}_ERROR`));
+    const onOk=()=>finish();const onErr=()=>finish(new Error(`VIDEO_${type.toUpperCase()}_ERROR_MEDIA_${v.error?.code||0}`));
     v.addEventListener(type,onOk,{once:true});v.addEventListener('error',onErr,{once:true});
     // Safari may advance readyState between the initial check and listener registration.
     if(minReadyState>0&&v.readyState>=minReadyState)queueMicrotask(()=>finish());
@@ -6159,6 +6299,7 @@ async function videoFrameSources(file,maxFrames=60,onProgress=null){
   try{
     // iPhone Safari can dispatch loadedmetadata immediately after src/load.
     // Arm the listener BEFORE assigning/loading the blob URL so the event cannot be missed.
+    captureStage='metadata';
     const metadataReady=waitEvent('loadedmetadata',15000,1);
     v.src=objectUrl;
     v.load();
@@ -6166,6 +6307,7 @@ async function videoFrameSources(file,maxFrames=60,onProgress=null){
     const duration=Number(v.duration),width=Number(v.videoWidth),height=Number(v.videoHeight);
     if(!Number.isFinite(duration)||duration<=0)throw new Error('VIDEO_DURATION_INVALID');
     if(width<=0||height<=0)throw new Error('VIDEO_DIMENSIONS_INVALID');
+    captureStage='first-frame';
     if(v.readyState<2)await waitEvent('loadeddata',12000,2);
     // v364: cheap visual pre-scan across the whole video. Fixed anchors are fallback coverage,
     // not assumptions about where Quotes/Balance/Positions/Orders must appear.
@@ -6186,8 +6328,11 @@ async function videoFrameSources(file,maxFrames=60,onProgress=null){
     const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
     const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)throw new Error('VIDEO_CANVAS_UNAVAILABLE');
     const candidates=[];
+    const rowCropBudget={importToken:window.__mediaImportToken,bytes:0,hits:0};
+    window.__STAGE254_ROW_RASTER_HITS__=0;
     const captureFraction=async(f)=>{
       const t=Math.min(endTime,Math.max(.02,endTime*f));
+      captureFrame=candidates.length;captureTarget=t;captureStage='seek';
       let presentation={supported:false,ok:false};
       if(Math.abs(Number(v.currentTime)-t)>.02){
         const pending=prepareVideoFramePresentation(v,t);
@@ -6202,12 +6347,17 @@ async function videoFrameSources(file,maxFrames=60,onProgress=null){
         }
       }
       if(v.readyState<2)await waitEvent('loadeddata',10000,2);
+      captureStage='draw-frame';
       ctx.drawImage(v,0,0,canvas.width,canvas.height);
+      captureStage='inspect-frame';
       const sharpness=frameSharpnessScore(canvas);
       const isControlCenter=looksLikeIOSControlCenterCanvas(canvas,sharpness);
       const fingerprint=frameFingerprint(canvas);
       const scrollBoundary=detectMt5TradeScrollBoundary(canvas);
       const copy=document.createElement('canvas');copy.width=canvas.width;copy.height=canvas.height;copy.getContext('2d').drawImage(canvas,0,0);
+      if(Number.isFinite(rowCropBudget.importToken) && window.__mediaBusy && rowCropBudget.importToken===window.__mediaImportToken){
+        videoRowCropInputs.set(copy,{budget:rowCropBudget,width:copy.width,height:copy.height,crops:new Map()});
+      }
       candidates.push({canvas:copy,time:t,fraction:f,frameIndex:candidates.length,isControlCenter,sharpness,fingerprint,scrollBoundary,presentation});
       onProgress?.(candidates.length,Math.max(baseFractions.length+2,(typeof allFractions!=='undefined'?allFractions.length:baseFractions.length)+2));
     };
@@ -6228,7 +6378,10 @@ async function videoFrameSources(file,maxFrames=60,onProgress=null){
     let terminalResamples=0;
     for(let i=bottoms.length-1;i>0&&terminalResamples<2;i--){const a=bottoms[i-1],b=bottoms[i],gap=b.time-a.time;if(gap<.4||gap>6)continue;const f=(a.fraction+b.fraction)/2;if(candidates.some(x=>Math.abs(x.fraction-f)<.012))continue;await captureFraction(f);const midpoint=candidates.at(-1);midpoint.verificationResample=true;terminalResamples++;if(midpoint.scrollBoundary==='bottom'&&terminalResamples<2&&b.time-midpoint.time>=.4){const f2=(midpoint.fraction+b.fraction)/2;if(!candidates.some(x=>Math.abs(x.fraction-f2)<.012)){await captureFraction(f2);candidates.at(-1).verificationResample=true;terminalResamples++;}}}
     // Only missing static verification instants add at most two seeks; no second video decode pass.
-    for(const f of lateStaticVerificationFractions(candidates))await captureFraction(f);
+    for(const f of lateStaticVerificationFractions(candidates)){
+      await captureFraction(f);
+      candidates.at(-1).staticVerificationResample=true;
+    }
     const anchors=selectAdaptiveVideoFrames(candidates,rescueFractions.length?6:5);
     const changes=selectVisualChangeFrames(candidates,4);
     const merged=selectProtectedVideoSources(candidates,anchors,changes,8);
@@ -6237,12 +6390,23 @@ async function videoFrameSources(file,maxFrames=60,onProgress=null){
     // visual-change extras second.  Sorting before truncation could discard the
     // latest protected Trade anchor whenever four quote-scroll changes were found.
     // Bound the work first, then restore chronological OCR order.
+    captureStage='select-frames';
     const frames=merged.slice(0,8).sort((a,b)=>a.time-b.time).map((x,i)=>({canvas:x.canvas,time:x.time,frameIndex:i,isControlCenter:false,fraction:x.fraction,sharpness:x.sharpness,fingerprint:x.fingerprint,scrollBoundary:x.scrollBoundary||'none'}));
     window.__VIDEO_CAPTURE_AUDIT={build:window.__APP_BUILD__,duration,width,height,candidates:candidates.map(x=>({time:x.time,boundary:x.scrollBoundary,presented:!!x.presentation?.ok,mediaTime:x.presentation?.mediaTime,control:x.isControlCenter})),selected:frames.map(x=>({time:x.time,boundary:x.scrollBoundary}))};
     Object.defineProperty(frames,'candidateSources',{value:candidates.filter(x=>!x.isControlCenter),enumerable:false,configurable:true});
     Object.defineProperties(frames,{expectedFrameCount:{value:frames.length,enumerable:false},candidateFrameCount:{value:candidates.length,enumerable:false},videoDuration:{value:duration,enumerable:false}});
     return frames;
-  }catch(e){console.error('[XM] VIDEO_PIPELINE_FAILED',e);throw e}
+  }catch(e){
+    window.__VIDEO_CAPTURE_FAILURE={
+      code:String(e?.message||e),stage:captureStage,frameIndex:captureFrame,targetTime:captureTarget,fileType:String(file?.type||''),fileBytes:file?.size||0,
+      readyState:v.readyState,networkState:v.networkState,mediaErrorCode:v.error?.code||0,
+      duration:Number.isFinite(v.duration)?v.duration:null,videoWidth:v.videoWidth,videoHeight:v.videoHeight,
+      currentTime:Number.isFinite(v.currentTime)?v.currentTime:null,
+      capturedAt:new Date().toISOString()
+    };
+    console.error('[XM] VIDEO_PIPELINE_FAILED',window.__VIDEO_CAPTURE_FAILURE,e);
+    throw e;
+  }
   finally{cleanup()}
 }
 
@@ -6262,7 +6426,9 @@ async function recognizeOne(TesseractNS,source,psm,logger){
 // Terminate the underlying worker, not only the Promise.race waiter.
 async function boundedOcrRecognition(worker,source){
   let timer,expired=false;
-  const work=Promise.resolve().then(()=>worker.recognize(source));
+  const work=Promise.resolve().then(()=>typeof source==='function'
+    ? source().then(input=>worker.recognize(input))
+    : worker.recognize(source));
   try{
     return await Promise.race([work,new Promise((_,reject)=>{
       timer=setTimeout(()=>{expired=true;reject(new Error('OCR_RECOGNITION_TIMEOUT'))},45000);
@@ -6390,7 +6556,25 @@ async function recognizeFileFrames(T,file,mode,onProgress,reuseSources=null,shar
       const verifiedFxQuotes=!isTradeFrame?await repairFxQuoteRows(worker,sources[i].canvas,data,psm):null;
       if(isTradeFrame)await verifyOutlierDisplayedPnlCells(worker,sources[i].canvas,String(data?.text||''),psm);
       const displayedPositionPnl=isTradeFrame?readDisplayedPositionPnlEvidence(sources[i].canvas,String(data?.text||'')):null;
-      results.push({sourcePendingLabelText,verifiedFxQuotes,scrolledTradeEnd:isTradeFrame&&sources[i].scrollBoundary==='bottom'?readScrolledTradeEndEvidence(sources[i].canvas,String(data?.text||'')):null,staticTradeEnd:isTradeFrame?readStaticTradeEndEvidence(sources[i].canvas,String(data?.text||''),sources[i].scrollBoundary||'none',displayedPositionPnl):null,pendingPixelBoundary:isTradeFrame?readPendingPixelBoundary(sources[i].canvas,String(data?.text||''),sources[i].scrollBoundary||'none',sourcePendingLabelText):null,displayedPositionPnl,data,time:sources[i].time,frameIndex:sourceFrameIndex,isControlCenter:false,scrollBoundary:sources[i].scrollBoundary||'none',visualTradeRows,recoveredRows,recoveryAttempted:isTradeFrame&&bands.length>0&&((parseOCR(String(r?.data?.text||'')).positions||[]).length+(parseOCR(String(r?.data?.text||'')).pending||[]).length)<bands.length});
+      // Independent pixel tail evidence is cheap and does not rely on OCR of
+      // each P/L cell. Full reconciliation remains mandatory on one frame.
+      const staticTailEvidence=(()=>{
+        if(!isTradeFrame||(sources[i].scrollBoundary||'none')!=='none')return null;
+        const text=String(data?.text||''),p=parseOCR(text);
+        const union=[];
+        for(const o of [...(p.positions||[]),...recoverStrongOpenPositionsFromTradeText(text)]){
+          if(!union.some(x=>positionViewportKey(x)===positionViewportKey(o)))union.push(o);
+        }
+        const rows=union.filter(o=>o.symbol&&Number(o.lot)>0&&Number(o.price)>0&&/^(buy|sell)$/i.test(String(o.side))&&(!o.positionPattern||o.positionPattern==='entry-current-arrow'));
+        const symbols=new Set(rows.map(o=>normalizeSymbol(o.symbol)));
+        const bands=detectVisualTradeRowBands(sources[i].canvas);
+        (window.__TAIL_AUDIT__||(window.__TAIL_AUDIT__=[])).push({time:sources[i].time,rows:rows.length,parsed:p.positions.length,pending:p.pending.length,bands:bands.length,blank:readStaticTradeBlankTail(sources[i].canvas,bands)});
+        if(!rows.length||symbols.size!==1||new Set(rows.map(positionViewportKey)).size!==rows.length||p.pending.length||bands.length!==rows.length)return null;
+        const blank=readStaticTradeBlankTail(sources[i].canvas,bands);
+        if(blank===null)return null;
+        return {fingerprint:canonicalPositionFingerprint(rows),count:rows.length,blankFraction:blank};
+      })();
+      results.push({staticTailEvidence,sourcePendingLabelText,verifiedFxQuotes,scrolledTradeEnd:isTradeFrame&&sources[i].scrollBoundary==='bottom'?readScrolledTradeEndEvidence(sources[i].canvas,String(data?.text||'')):null,staticTradeEnd:isTradeFrame?readStaticTradeEndEvidence(sources[i].canvas,String(data?.text||''),sources[i].scrollBoundary||'none',displayedPositionPnl):null,pendingPixelBoundary:isTradeFrame?readPendingPixelBoundary(sources[i].canvas,String(data?.text||''),sources[i].scrollBoundary||'none',sourcePendingLabelText):null,displayedPositionPnl,data,time:sources[i].time,frameIndex:sourceFrameIndex,isControlCenter:false,scrollBoundary:sources[i].scrollBoundary||'none',visualTradeRows,recoveredRows,recoveryAttempted:isTradeFrame&&bands.length>0&&((parseOCR(String(r?.data?.text||'')).positions||[]).length+(parseOCR(String(r?.data?.text||'')).pending||[]).length)<bands.length});
     }
   }finally{if(ownWorker){try{Promise.resolve(worker.terminate()).catch(e=>console.warn('[XM] OCR worker terminate skipped',e))}catch(e){console.warn('[XM] OCR worker terminate skipped',e)}}}
   results.expectedFrameCount=sources.expectedFrameCount||sources.length;
@@ -6473,6 +6657,22 @@ function bestTradeSourceForAccountRescue(results,sources){
     (sources||[]).find((x,i)=>i===fi) || null;
   return source?{...source,accountFocus:true}:null;
 }
+// Read the floating P&L sign independently from its centered MT5 header.
+function recoverMissingAccountFloatingSign(canvas,text){
+  if(!canvas?.width||!canvas?.height)return text;
+  const match=String(text).match(/^(\s*)(\d[\d ,.]*?\s+JPY)\b/im);
+  if(!match)return text;
+  const w=canvas.width,h=canvas.height,x=Math.floor(w*.27),y=Math.floor(h*.073);
+  const pixels=canvas.getContext('2d',{willReadFrequently:true}).getImageData(x,y,Math.floor(w*.46),Math.floor(h*.051)).data;
+  let red=0,blue=0;
+  for(let i=0;i<pixels.length;i+=4){
+    const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+    if(r>105&&r>g*1.42&&r>b*1.42&&r-g>35)red++;
+    if(b>100&&b>r*1.35&&b>g*1.12&&b-r>35)blue++;
+  }
+  if(red<20||red<=blue*4)return text;
+  return text.slice(0,match.index)+match[1]+'-'+text.slice(match.index+match[1].length);
+}
 async function rescueVideoAccountHeader(T,file,results,sources,sharedWorker,onProgress){
   const fallback=bestTradeSourceForAccountRescue(results,sources);
   if(!fallback?.canvas)return null;
@@ -6489,6 +6689,8 @@ async function rescueVideoAccountHeader(T,file,results,sources,sharedWorker,onPr
     const focus={...candidate,frameIndex:Math.max(0,...(results||[]).map(r=>Number(r.frameIndex)||0))+100+seen.size,canvas:makeAccountHeaderFocusCanvas(candidate.canvas),isControlCenter:false,accountFocus:true};
     let rr=await recognizeFileFrames(T,file,'trade-fast',m=>{if(m.status==='recognizing text')onProgress?.(Math.round((m.progress||0)*100));},[focus],sharedWorker);
     rr=filterUsableOCRResults(rr);
+    if(candidate.scrollBoundary==='top')rr=rr.map(r=>({...r,data:{...r.data,
+      text:recoverMissingAccountFloatingSign(candidate.canvas,r.data?.text||'')}}));
     const snap=aggregateAccountSnapshotFromResults(rr);window.__ACCOUNT_HEADER_RESCUE_AUDIT__.attempts.push({time:t,frameIndex:focus.frameIndex,text:rr[0]?.data?.text,snapshot:snap});
     if(Number.isFinite(snap.balance)&&snap.balance>0&&hasCoherentJpyAccountIdentity(rr[0]?.data?.text||'',snap)){
       Object.assign(window.__ACCOUNT_HEADER_RESCUE_AUDIT__,{time:t,frameIndex:focus.frameIndex,earlierCandidate:candidate===earlier,coherent:true});
@@ -6561,7 +6763,8 @@ function aggregateVideoQuotes(results){
       // pair. Limit the text-only exception to the selected symbol and USDJPY.
       const q=arr[0], rel1=q.bid>0?(q.ask-q.bid)/q.bid:1;
       const oneFrameMax=c.type==='fx'?0.001:c.type==='index'?0.005:c.type==='crypto'?0.02:c.type==='cfd'?0.0015:0.001;
-      const selectedOrFxRef=sym===currentSymbol||sym==='USDJPY#';
+      const requiredConversionRef=cfg().quote==='JPY'?null:cfg().quote+'JPY#';
+      const selectedOrFxRef=sym===currentSymbol||sym==='USDJPY#'||sym===requiredConversionRef;
       if(!q.fromWords && !(q.fromText&&selectedOrFxRef))continue;
       if(rel1>oneFrameMax)continue;
     }else if(stable.length<2){
@@ -7020,12 +7223,19 @@ $('mediaFile').addEventListener('change',async e=>{
       });
       window.__STATIC_PROOF_RESCUE_AUDIT__={proofTimes:proofFrames.map(r=>r.time),candidates:videoSourcesForReuse?.candidateSources?.length||0};
       const usedTimes=results.map(r=>Number(r.time)),extra=[];
-      for(const src of videoSourcesForReuse?.candidateSources||[]){
+      const staticCandidates=[...(videoSourcesForReuse?.candidateSources||[])];
+      staticCandidates.sort((a,b)=>Number(!!b.staticVerificationResample)-Number(!!a.staticVerificationResample));
+      for(const src of staticCandidates){
         if(extra.length>=2)break;
         if(src.isControlCenter||src.scrollBoundary!=='none'||usedTimes.some(t=>Math.abs(t-src.time)<.02))continue;
         const matching=proofFrames.some(r=>{
           const peer=(videoSourcesForReuse||[]).find(x=>x.frameIndex===r.frameIndex&&Math.abs(x.time-r.time)<1e-6);
-          if(!peer||Math.abs(src.time-r.time)>.9)return false;
+          if(Math.abs(src.time-r.time)>.9)return false;
+          if(src.staticVerificationResample&&r.staticTradeEnd){
+            const bands=detectVisualTradeRowBands(src.canvas);
+            if(bands.length===r.staticTradeEnd.count&&readStaticTradeBlankTail(src.canvas,bands)!==null)return true;
+          }
+          if(!peer)return false;
           if(fingerprintDistance(src.fingerprint,peer.fingerprint)<=.55)return true;
           // Price/P&L digits can change a whole-image fingerprint. Matching row
           // geometry only selects an OCR candidate; all identities and the three
@@ -7082,6 +7292,21 @@ $('mediaFile').addEventListener('change',async e=>{
     // data (positions/orders/quotes), not from how much of the video is MT5.
     let parsed=mergeParsedResults(results);
     window.__activeMediaResultsForAudit=isVideo?results:[];
+    // Full-video import: align the selected instrument with unambiguous MT5
+    // position/order rows before quote recovery. Never infer from quote-board
+    // rows alone and never switch on mixed-symbol media.
+    if(isVideo){
+      const importedSymbols=[...new Set([...parsed.positions,...parsed.pending]
+        .map(o=>o.symbol?normalizeSymbol(o.symbol):null).filter(Boolean))];
+      if(importedSymbols.length===1&&importedSymbols[0]!==currentSymbol){
+        const option=[...$('symbol').options].find(o=>o.value===importedSymbols[0]);
+        if(option){
+          $('symbol').value=importedSymbols[0];
+          switchSymbol(false);
+          window.__VIDEO_SYMBOL_ALIGNMENT__={from:'position-order-evidence',symbol:importedSymbols[0]};
+        }
+      }
+    }
 
     // HARD SAFETY: never treat this calculator's own UI as MT5 input.
     // The app can be screen-recorded and then fed back into itself. OCR may
@@ -7322,8 +7547,9 @@ $('mediaFile').addEventListener('change',async e=>{
       let mergedQuote=rescueCurrentQuoteFromMergedText(parsed.rawText||'',currentSymbol);
       let mergedUsd=rescueUsdJpyFromMergedText(parsed.rawText||'');
       const currentMissing=!(prelimQuotes[currentSymbol]?.bid>0&&prelimQuotes[currentSymbol]?.ask>0)&&!mergedQuote;
-      const usdMissing=cfg().quote==='USD'&&!(prelimQuotes['USDJPY#']?.bid>0)&&!mergedUsd;
-      if((currentMissing||usdMissing)&&sharedVideoWorker){
+      const refSymbol=cfg().quote==='JPY'?null:cfg().quote+'JPY#';
+      const refMissing=!!refSymbol&&!(prelimQuotes[refSymbol]?.bid>0&&prelimQuotes[refSymbol]?.ask>0); // A merged-text candidate is not proof of a verified conversion quote.
+      if((currentMissing||refMissing)&&sharedVideoWorker){
         try{
           $('ocrStatus').textContent='価格だけ再確認中…';
           const quoteRescue=await rescueVideoQuoteWithEarlyFrame(T,f,videoSourcesForReuse,sharedVideoWorker,p=>{
@@ -7339,9 +7565,15 @@ $('mediaFile').addEventListener('change',async e=>{
         }catch(e){console.warn('[XM] QUOTE_RESCUE_FAILED',e)}
       }
       window.__lastQuoteRescue={
-        at:Date.now(),symbol:currentSymbol,
+        at:Date.now(),symbol:currentSymbol,requiredReference:refSymbol,referenceValidated:!refSymbol||!!prelimQuotes[refSymbol],referenceMissingAtRescue:refMissing,
         current:prelimQuotes[currentSymbol]||mergedQuote||null,
-        usdjpy:prelimQuotes['USDJPY#']||mergedUsd||null
+        usdjpy:prelimQuotes['USDJPY#']||mergedUsd||null,
+        referenceCandidates:filterUsableOCRResults(results).map(r=>({
+          time:Number(r.time)||0,frameIndex:r.frameIndex||0,band:r.quoteBand||'full',
+          textMentionsReference:!!refSymbol&&String(r.data?.text||'').includes(refSymbol.replace('#','')),
+          parsedReference:refSymbol?(extractAllQuotesText(r.data?.text||'')[refSymbol]||null):null,
+          verifiedReference:refSymbol?(r.verifiedFxQuotes?.[refSymbol]||null):null
+        })).filter(x=>x.textMentionsReference||x.parsedReference||x.verifiedReference).slice(0,20)
       };
     }
 
@@ -7449,6 +7681,11 @@ $('mediaFile').addEventListener('change',async e=>{
       }
     }
 
+    window.__STAGE256_FX_DIAGNOSTICS__={
+      requiredReference:cfg().quote==='JPY'?null:cfg().quote+'JPY#',
+      frameFxAudit:(window.__FX_ROW_REOCR_AUDIT||[]).slice(-30),
+      spreadFxAudit:(window.__FX_SPREAD_REOCR_AUDIT||[]).slice(-30)
+    };
     if(sharedVideoWorker){releaseReusableOcrWorker(sharedVideoWorker);sharedVideoWorker=null;}
     // Account type is determined only from actual quote-board rows. Order/position-only
     // media never flips the account type, preventing an OCR-dropped '#' from changing profiles.
@@ -7463,12 +7700,12 @@ $('mediaFile').addEventListener('change',async e=>{
       // v364: if the normal multi-frame aggregator still misses the SELECTED symbol,
       // recover only an explicit, sane Bid/Ask pair from THIS import's merged OCR text.
       // This never carries an old stored price and therefore cannot create stale-market data.
-      if(cfg().type!=='fx'&&currentSymbol!=='GOLD#'&&!(quotes[currentSymbol]?.bid>0&&quotes[currentSymbol]?.ask>0)){
+      if(currentSymbol!=='GOLD#'&&!(quotes[currentSymbol]?.bid>0&&quotes[currentSymbol]?.ask>0)){
         const rq=rescueCurrentQuoteFromMergedText(parsed.rawText||'',currentSymbol);
         if(rq){quotes[currentSymbol]=rq;window.__quoteMeta[currentSymbol]={source:'same-import-merged-text-rescue'};}
       }
       // A Bid-only rescue cannot establish Ask. Never manufacture a conversion spread.
-      if((parsed.positions.length||parsed.pending.length)&&!(quotes[currentSymbol]?.bid>0&&quotes[currentSymbol]?.ask>0))throw new Error('SELECTED_QUOTE_PAIR_UNCONFIRMED: 対象銘柄のBid・Askを動画から照合できません。推測スプレッドでは計算しません。');
+            if((parsed.positions.length||parsed.pending.length)&&!(quotes[currentSymbol]?.bid>0&&quotes[currentSymbol]?.ask>0))throw new Error('SELECTED_QUOTE_PAIR_UNCONFIRMED: 対象銘柄のBid・Askを動画から照合できません。推測スプレッドでは計算しません。');
       window.__VIDEO_CONVERSION_SCOPE__=new Set(Object.keys(quotes).map(normalizeSymbol));
       const usd=quotes['USDJPY#']; if(usd?.bid){usdjpy=+usd.bid;mediaUsdJpyFresh=true;}
     }else{
@@ -7827,6 +8064,12 @@ $('mediaFile').addEventListener('change',async e=>{
       free:Number.isFinite(parsedAccountSnapshot.free)?parsedAccountSnapshot.free:rawAccountSnapshot.free,
       evidence:[...(rawAccountSnapshot.evidence||[]),...(parsedAccountSnapshot.evidence||[])],sourceText:''
     };
+
+    // An open basket must not reuse values from merged OCR after every
+    // individual frame failed its account identity check.
+    if(isVideo&&positions.length>0&&!Number.isFinite(frameAccountSnapshot.balance)){
+      accountSnapshot=frameAccountSnapshot;
+    }
 
     // v364: if the Trade basket is clear but the top account header was missed,
     // OCR only that header once. This is a failure-only rescue and does not slow
@@ -11805,7 +12048,7 @@ window.__XM_ACCOUNT_TYPE_TEST__=(()=>{
   const standardQuote=extractAllQuotesText(std);
   return {standard:a.type,kiwami:b.type,mixed:c.type,orderOnly:d.type,usdJpyNormalized:!!standardQuote['USDJPY#'],goldNormalized:!!standardQuote['GOLD#'],pass:a.type==='standard'&&b.type==='kiwami'&&c.type==='unknown'&&d.type==='unknown'&&!!standardQuote['USDJPY#']&&!!standardQuote['GOLD#']};
 })();
-window.__APP_BUILD__='v519-20261129';
+window.__APP_BUILD__='v520-20261202';
 window.__API_SELFTEST__={getPositions:typeof window.getPositions==='function',getOrders:typeof window.getOrders==='function',setPositions:typeof window.setPositions==='function',setOrders:typeof window.setOrders==='function',quoteMetaScope:typeof window.__quoteMeta==='object'};
 window.__V125_PENDING_ORDER_TEST__=(()=>{
   const t='GOLD# buy limit\n0.03 / 0 at 4577.90 placed\nGOLD# buy limit\n0.03 / 0 at 4528.25 placed\nGOLD# buy limit\n0.03 / 0 at 4603.95 placed';
@@ -11848,9 +12091,9 @@ window.__V125_SELFTEST__={
   atomicTradeSnapshot:typeof applyAuthoritativeTradeSnapshot==='function',
   transitionClassifier:typeof classifyTradeStateTransition==='function',
   fingerprint:typeof tradeStateFingerprint==='function',
-  build:'v519-20261129'
+  build:'v520-20261202'
 };
-window.__V125_POSITION_SESSION_TEST__={helpers:[normalizedPositionFingerprint,readVerifiedPositionSession,writeVerifiedPositionSession,hasVerifiedPositionSession,clearVerifiedPositionSession].every(fn=>typeof fn==='function'),maxAge:VERIFIED_POSITION_MAX_AGE_MS,build:'v519-20261129'};
+window.__V125_POSITION_SESSION_TEST__={helpers:[normalizedPositionFingerprint,readVerifiedPositionSession,writeVerifiedPositionSession,hasVerifiedPositionSession,clearVerifiedPositionSession].every(fn=>typeof fn==='function'),maxAge:VERIFIED_POSITION_MAX_AGE_MS,build:'v520-20261202'};
 if(!Object.values(window.__API_SELFTEST__).every(Boolean)){
   const missing=Object.entries(window.__API_SELFTEST__).filter(([,ok])=>!ok).map(([k])=>k);
   console.error('APP_API_INIT_FAILED',missing);

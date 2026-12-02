@@ -2,12 +2,12 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="build-id" content="v521-20261202">
+<meta name="build-id" content="v522-20261202">
 <meta name="robots" content="noindex,nofollow,noarchive">
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
 <meta http-equiv="Pragma" content="no-cache">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#050607">
-<title>Stop Out positioning｜デラポジ Pro v521</title>
+<title>Stop Out positioning｜デラポジ Pro v522</title>
 <style>
 :root{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",sans-serif}
 *{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#111}.app{max-width:760px;margin:auto;padding:16px}
@@ -836,7 +836,7 @@ h1 { margin-bottom: 2px !important; line-height: 1.02 !important; }
 </style></head>
 <body>
 <div class="app" id="appRoot">
-<h1>DeadLine positioning <span style="font-size:11px;color:#8b96a5;font-weight:700">v521</span></h1>
+<h1>DeadLine positioning <span style="font-size:11px;color:#8b96a5;font-weight:700">v522</span></h1>
 <div class="nav"><button id="navLC" class="active" type="button">LC</button><button id="navPnl" class="secondary" type="button">損益</button><button id="navCompare" class="secondary" type="button">口座比較</button></div>
 <div id="pageLC" class="page active">
 
@@ -860,20 +860,6 @@ h1 { margin-bottom: 2px !important; line-height: 1.02 !important; }
     <summary id="analysisSummary"><span id="analysisSummaryMain">解析待ち</span><span id="analysisSummarySub">詳細</span></summary>
     <div class="drop analysisBody">
       <div id="ocrStatus" class="small">XMの気配値・ポジション・注文を読み込み。</div>
-      <div class="card" id="gbpRateSupplement" hidden>
-        <div id="gbpRateForm">
-          <b>不足しているGBPJPYを補う</b>
-          <p class="small">保有・注文はそのまま。動画と近い時点のMT5気配値で、GBPJPYのBid・Askだけ補ってください。古い動画には今の価格を混ぜないでください。</p>
-          <input type="file" accept="image/*" id="gbpRateFile" class="file">
-          <button type="button" class="secondary" id="gbpRateChoose">GBPJPYの気配値スクショを読む</button>
-          <div class="grid" style="margin-top:8px">
-            <label>GBPJPY Bid<input type="text" inputmode="decimal" id="gbpRateBid" autocomplete="off"></label>
-            <label>GBPJPY Ask<input type="text" inputmode="decimal" id="gbpRateAsk" autocomplete="off"></label>
-          </div>
-          <button type="button" class="primary" id="gbpRateApply">MT5の表示を確認して計算</button>
-        </div>
-        <div class="small" id="gbpRateStatus" role="status" aria-live="polite"></div>
-      </div>
       <div id="finalReleaseGate" style="display:none"></div>
       <div id="dataLock" class="dataLock" style="display:none"></div>
       <div id="orderDataLock" class="dataLock" style="display:none"></div>
@@ -1383,7 +1369,7 @@ function markMediaImportFailed(){
 window.__ocrReady = false;
 window.__ocrPromise = null;
 window.__BUNDLED_OCR_REQUIRED__=true;
-window.__ocrLoadStrategy = 'Bundled OCR + Blob Worker diagnostics'; window.__NETWORK_BUILD__='v521-20261202';
+window.__ocrLoadStrategy = 'Bundled OCR + Blob Worker diagnostics'; window.__NETWORK_BUILD__='v522-20261202';
 function loadScript(src,timeout=12000){
   window.__ocrScriptLoads=window.__ocrScriptLoads||{};
   if(window.Tesseract)return Promise.resolve();
@@ -1598,8 +1584,8 @@ function videoSamplingRegressionTest(){
     times.length===4&&pos>=2&&
     rescue.length===2&&rescue[0]===.64&&rescue[1]===.82};
 }
-window.__DEPLOYMENT_STATE__={build:'v521-20261202',controlledByServiceWorker:!!navigator.serviceWorker?.controller,url:location.href};
-window.__APP_BUILD__='v521-20261202';
+window.__DEPLOYMENT_STATE__={build:'v522-20261202',controlledByServiceWorker:!!navigator.serviceWorker?.controller,url:location.href};
+window.__APP_BUILD__='v522-20261202';
 window.__XM_CACHE_RESET_V81=true;
 window.__VIDEO_REGRESSION_FIXTURE__={
   duration:10.035,
@@ -1620,7 +1606,7 @@ function deploymentReloadWhenIdle(url){
   // GitHub Pages + iOS Safari can each retain stale HTML. Starting with v205,
   // verify the actually served index.html using a cache-busting request, and
   // clear only this app's legacy SW/Cache entries once per build.
-  const BUILD='v521-20261202', SHORT='v521';
+  const BUILD='v522-20261202', SHORT='v522';
   const status=()=>document.getElementById('deployStatus');
   const setStatus=(html)=>{const el=status();if(el)el.innerHTML=html};
   try{
@@ -1864,97 +1850,6 @@ function instrumentProfile(symbol,account=activeBrokerProfile()){
  tickSize:fx?(core.endsWith('JPY')?.001:.00001):.01,minLot:micro?.1:.01,lotStep:.01,
  source:'XM公開基準／MT5個別仕様を優先',maxLeverage:account==='Zero'?500:1000};
 }
-// v521: a completed EURGBP video can be supplemented with an explicit MT5
-// GBPJPY Bid/Ask pair, without uploading the trade screen or replacing its state.
-let gbpRateSupplement=null,gbpRateTimer=0,gbpRateBusy=false;
-function gbpRateSnapshotKey(){
- if(currentSymbol!=='EURGBP#'||String(window.__MEDIA_STAGE)!=='8/8'||
-    !(window.__VIDEO_CONVERSION_SCOPE__ instanceof Set)||!window.__activeMediaResultsForAudit?.length||
-    !positionDataValid||orderDataInvalid||!accountBalanceUsable()||!mediaPriceFresh||
-    !(goldBid>0&&goldAsk>=goldBid)||!getPositions().length)return '';
- const current=[window.__mediaImportToken,activeBrokerProfile(),$('accountCurrency')?.value,
-    Number($('balance').value),brokerAccountSnapshot?.at,goldBid,goldAsk,
-    normalizedPositionFingerprint(getPositions()),JSON.stringify(getOrders())];
- return JSON.stringify(current);
-}
-function applicableGbpRate(now=Date.now()){
- const p=gbpRateSupplement;
- return p&&now>=p.at&&now-p.at<300000&&p.key===gbpRateSnapshotKey()?p:null;
-}
-function validateSupplementalGbpQuote(bidText,askText){
- const parse=raw=>{const s=String(raw??'').trim().replace(/，/g,',').replace(/,/g,'.');return /^\d{2,3}\.\d{2,3}$/.test(s)?Number(s):NaN;};
- const bid=parse(bidText),ask=parse(askText);
- if(!(bid>=45&&ask<=400&&ask>bid&&ask-bid<=.35&&(ask-bid)/bid<=.003))return null;
- return {bid,ask};
-}
-function updateGbpRateSupplementUI(){
- const el=$('gbpRateSupplement'),key=gbpRateSnapshotKey();
- if(!el)return;
- if(window.__mediaBusy||!key){el.hidden=true;return;}
- const p=applicableGbpRate();
- if(!p&&!strictConversion('GBP','JPY',-1).ok){el.hidden=false;$('gbpRateForm').hidden=false;return;}
- el.hidden=!p;
- $('gbpRateForm').hidden=!!p;
-}
-function applySupplementalGbpQuote(){
- const status=$('gbpRateStatus'),key=gbpRateSnapshotKey();
- if(window.__mediaBusy||gbpRateBusy||!key||strictConversion('GBP','JPY',-1).ok)return;
- const q=validateSupplementalGbpQuote($('gbpRateBid').value,$('gbpRateAsk').value);
- if(!q){status.textContent='GBPJPYのBidとAskを確認してください。例ではなく、MT5に表示されている小数付きの2つの価格が必要です。';return;}
- gbpRateSupplement={...q,key,at:Date.now()};
- clearTimeout(gbpRateTimer);
- const expire=()=>{if(!gbpRateSupplement||applicableGbpRate())return;
-   gbpRateSupplement=null;document.querySelector('#ocrStatus .gbpConversionResult')?.replaceChildren('未取得');
-   document.querySelector('#ocrStatus .gbpRecoveryPending')?.removeAttribute('hidden');
-   status.textContent='補ったレートの有効時間が切れました。MT5の価格をもう一度確認してください。';
-   if(!window.__mediaBusy&&gbpRateSnapshotKey()){calc();runPostImportAcceptanceAudit();fullVideoBaselineReady=!!(window.__releaseReady&&positionDataValid);updateAddTradeScreenshotUI();}
-   updateGbpRateSupplementUI();
- };
- gbpRateTimer=setTimeout(expire,300050);
- status.textContent='MT5で確認したGBPJPYをこのEURGBP動画の推定計算だけに使用。入力は保存されません（5分間有効）。';
- document.querySelector('#ocrStatus .gbpConversionResult')?.replaceChildren('補足済み');
- document.querySelector('#ocrStatus .gbpRecoveryPending')?.setAttribute('hidden','');
- calc();runPostImportAcceptanceAudit();
- fullVideoBaselineReady=!!(window.__releaseReady&&positionDataValid);
- updateAddTradeScreenshotUI();updateGbpRateSupplementUI();
- if(!window.__releaseReady)status.textContent='GBPJPYは補足済み。ただし別の整合性チェックが通らず、DEAD LINEは表示していません。';
-}
-function resetGbpRateSupplement(){
- gbpRateSupplement=null;clearTimeout(gbpRateTimer);
- for(const id of ['gbpRateBid','gbpRateAsk','gbpRateFile'])if($(id))$(id).value='';
- if($('gbpRateStatus'))$('gbpRateStatus').textContent='';
- if($('gbpRateSupplement'))$('gbpRateSupplement').hidden=true;
-}
-async function readGbpRateSupplementScreenshot(file){
- const status=$('gbpRateStatus'),key=gbpRateSnapshotKey();
- if(!file||!key||gbpRateBusy||window.__mediaBusy)return;
- gbpRateBusy=true;$('gbpRateChoose').disabled=true;$('gbpRateApply').disabled=true;
- status.textContent='GBPJPYの気配値を読み取り中…';
- let worker;
- try{
-   const [T,canvas]=await Promise.all([loadTesseract(),imageToCanvasSource(file)]);
-   if(!T||!canvas)throw new Error('FX_IMAGE_UNREADABLE');
-   worker=await createOCRWorker(T);
-   await worker.setParameters({tessedit_pageseg_mode:'11',preserve_interword_spaces:'1'});
-   const result=await boundedOcrRecognition(worker,canvas);
-   if(key!==gbpRateSnapshotKey()||window.__mediaBusy)return;
-   const text=result?.data?.text||'';
-   const picked=extractAllQuotesText(text)['GBPJPY#'];
-   const q=/\bGBPJPY\b|GBPJPY#/i.test(text)&&picked?
-     validateSupplementalGbpQuote(picked.bid.toFixed(3),picked.ask.toFixed(3)):null;
-   if(!q)throw new Error('GBPJPY_PAIR_NOT_FOUND');
-   $('gbpRateBid').value=q.bid.toFixed(3);$('gbpRateAsk').value=q.ask.toFixed(3);
-   status.textContent='読み取った2つの価格をMT5画面と見比べてから「MT5の表示を確認して計算」を押してください。';
- }catch(e){
-   if(key===gbpRateSnapshotKey()&&!window.__mediaBusy)status.textContent='GBPJPYの2つの価格を読めませんでした。GBPJPYが写るMT5の気配値スクショを選ぶか、BidとAskを入力してください。';
- }finally{
-   if(worker)Promise.resolve(worker.terminate()).catch(()=>{});
-   gbpRateBusy=false;$('gbpRateChoose').disabled=false;$('gbpRateApply').disabled=false;$('gbpRateFile').value='';
- }
-}
-$('gbpRateChoose').addEventListener('click',()=>$('gbpRateFile').click());
-$('gbpRateFile').addEventListener('change',e=>readGbpRateSupplementScreenshot(e.target.files?.[0]));
-$('gbpRateApply').addEventListener('click',applySupplementalGbpQuote);
 function strictConversion(from,to='JPY',amount=1,now=Date.now(),quotes=quoteStore){
  if(from===to)return {ok:true,rate:1,path:[],sign:Math.sign(amount)};
  const edges={};const add=(a,b,r,label)=>{if(r>0&&Number.isFinite(r))(edges[a]??=[]).push({to:b,rate:r,label})};
@@ -1966,11 +1861,6 @@ function strictConversion(from,to='JPY',amount=1,now=Date.now(),quotes=quoteStor
  }
  if(quotes===quoteStore&&manualUsdJpyVerifiedAt>0&&now-manualUsdJpyVerifiedAt>=0&&now-manualUsdJpyVerifiedAt<=300000){
   const rate=Number($('usdjpy')?.value);add('USD','JPY',rate,'USDJPY 手動確認');add('JPY','USD',1/rate,'USDJPY 手動確認逆数');
- }
- const supplement=quotes===quoteStore?applicableGbpRate(now):null;
- if(supplement){
-  add('GBP','JPY',supplement.bid,'GBPJPY Bid（MT5確認・補足）');
-  add('JPY','GBP',1/supplement.ask,'GBPJPY Ask逆数（MT5確認・補足）');
  }
  const start=amount<0?to:from,end=amount<0?from:to,queue=[{ccy:start,rate:1,path:[]}],seen=new Set();
  while(queue.length){const n=queue.shift();if(n.ccy===end)return {ok:true,rate:amount<0?1/n.rate:n.rate,path:n.path,sign:Math.sign(amount)};if(seen.has(n.ccy))continue;seen.add(n.ccy);for(const edge of edges[n.ccy]||[])if(!seen.has(edge.to))queue.push({ccy:edge.to,rate:n.rate*edge.rate,path:[...n.path,edge.label]})}
@@ -3320,7 +3210,6 @@ function calc(){
   // They must NEVER stop a valid user's DEAD LINE calculation.
   // Always clear the previous calculated price BEFORE any validation can return.
   clearStaleDeadlinePresentation();
-  updateGbpRateSupplementUI();
   const state=buildCurrentTradeState(),validation=validateCurrentTradeState(state),c=cfg();
   renderInstrumentAudit();renderAccountPortfolio();
   const bal=state.account.balance,stop=state.contract.stopout,lev=state.contract.leverage,contract=state.contract.size;
@@ -6040,6 +5929,80 @@ function makeQuoteFocusCanvas(source, band='upper'){
   ctx.drawImage(source,0,top,w,cropH,0,0,c.width,c.height);
   return c;
 }
+// v522: independently read GBPJPY's original video pixels only when
+// full-frame OCR did not establish the conversion pair.
+async function recoverGbpJpyFromQuotePixels(worker,sources){
+ const audit={checks:[],accepted:null};window.__GBPJPY_VIDEO_RECOVERY__=audit;
+ const all=(sources?.candidateSources||sources||[]).filter(s=>!s.isControlCenter&&s.canvas?.width>0&&Number.isFinite(s.time)&&s.fraction>=.05&&s.fraction<=.58)
+   .sort((a,b)=>a.time-b.time);
+ const selected=[];
+ for(const s of all){
+  const t=s.presentation?.ok&&Number.isFinite(s.presentation.mediaTime)?s.presentation.mediaTime:s.time;
+  if(selected.some(o=>Math.abs(o.time-t)<.24))continue;
+  selected.push({...s,time:t});if(selected.length>=6)break;
+ }
+ if(selected.length<3)return null;
+ const start=Date.now(),sym='GBPJPY#',point=.001;
+ const readBand=async(frame,band)=>{
+   const canvas=makeQuoteFocusCanvas(frame.canvas,band);
+   try{
+     const ctx=canvas.getContext('2d',{willReadFrequently:true}), origin=ctx.getImageData(0,0,canvas.width,canvas.height), pixels=origin.data;
+     let total=0,count=0;
+     for(let y=0;y<canvas.height;y+=Math.max(1,Math.floor(canvas.height/40))){
+      const i=(y*canvas.width+Math.floor(canvas.width*.015))*4;
+      total+=(pixels[i]+pixels[i+1]+pixels[i+2])/3;count++;
+     }
+     const dark=count>0&&total/count<128;
+     for(let i=0;i<pixels.length;i+=4){
+       const lum=.299*pixels[i]+.587*pixels[i+1]+.114*pixels[i+2],gray=dark?255-lum:lum;
+       const g=Math.max(0,Math.min(255,Math.round((gray-75)*1.9+65)));
+       pixels[i]=pixels[i+1]=pixels[i+2]=g;
+     }
+     ctx.putImageData(origin,0,0);
+     const psm=band==='reference-row'?6:11;
+     await worker.setParameters({tessedit_pageseg_mode:String(psm),tessedit_char_whitelist:'',preserve_interword_spaces:'1'});
+     const result=await boundedOcrRecognition(worker,canvas);
+     const text=String(result?.data?.text||'')
+       .replace(/(\b\d{1,2})[.·](\d{2})[.·](\d{2}\b)/g,'$1:$2:$3');
+     let pair=extractAllQuotesText(text)[sym];
+     let e=readFxSpreadEvidence(text,sym,pair);
+     if(!(e.ok&&hasCompleteFxQuoteDigits(text,sym,pair))){
+       // Map the actual GBPJPY label/clock rectangles back to the original
+       // canvas. A tight band changes the relative vertical padding used by
+       // the per-cell reader, otherwise clipping the superscript digit.
+       const raw=frame.canvas,top=Math.round(raw.height*(band==='reference-row'?.32:.25));
+       const bottom=Math.round(raw.height*(band==='reference-row'?.53:.72));
+       const sx=raw.width/canvas.width,sy=(bottom-top)/canvas.height;
+       const remap=items=>(items||[]).filter(x=>x?.bbox).map(x=>({text:x.text,bbox:{
+        x0:x.bbox.x0*sx,y0:top+x.bbox.y0*sy,x1:x.bbox.x1*sx,y1:top+x.bbox.y1*sy
+       }}));
+       const geometry={text,words:remap(result?.data?.words),lines:remap(result?.data?.lines)};
+       const repaired=(await repairFxQuoteRows(worker,raw,geometry,psm))?.[sym];
+       if(!repaired?.pointEvidence?.ok)return {seen:/\bGBPJPY\b/i.test(text),verified:false};
+       e=repaired.pointEvidence;pair=repaired;
+     }
+     if(!(pair.bid>=45&&pair.ask<=400&&pair.ask>pair.bid&&(pair.ask-pair.bid)/pair.bid<=.003&&Math.abs((pair.ask-pair.bid)/point-e.points)<.025))return {seen:true,verified:false};
+     return {seen:true,verified:true,bid:pair.bid,ask:pair.ask,points:e.points};
+   }finally{canvas.width=0;canvas.height=0;}
+ };
+ const auditBand=async(band)=>{
+   for(const s of selected){
+     if(Date.now()-start>18000)break;
+     if(audit.checks.some(x=>x.verified&&x.time===s.time))continue;
+     const check=await readBand(s,band);
+     audit.checks.push({...check,time:s.time,frameIndex:s.frameIndex,band});
+     const clean=audit.checks.filter(x=>x.verified).sort((a,b)=>a.time-b.time);
+     if(new Set(clean.map(x=>x.bid+'|'+x.ask+'|'+x.points)).size!==1||clean.length<3||clean.at(-1).time-clean[0].time<.4)continue;
+     const latest=clean.at(-1),span=latest.time-clean[0].time;
+     const q={bid:latest.bid,ask:latest.ask,wideFxProof:{frameCount:clean.length,span,checks:clean.map(x=>({ok:true,points:x.points,point,source:'video-pixel-row',time:x.time}))}};
+     if(!quoteSanity(sym,q,quoteStore[sym]||priceStore[sym]))return null;
+     return {quote:q,meta:{time:latest.time,frameIndex:latest.frameIndex,frameCount:clean.length,stableFrameCount:clean.length,source:'video-pixel-row'}};
+   }
+   return null;
+ };
+ audit.accepted=await auditBand('reference-row')||await auditBand('middle');
+ return audit.accepted;
+}
 async function rescueVideoQuoteWithEarlyFrame(T,file,sources,sharedWorker,onProgress){
   // The 8 selected OCR anchors can include only one or two early Quotes frames.
   // The video pre-scan already holds more real, time-stamped frames. Reuse them
@@ -7105,7 +7068,6 @@ $('mediaFile').addEventListener('change',async e=>{
     e.target.value='';
     return;
   }
-  resetGbpRateSupplement();
   const importToken=(window.__mediaImportToken||0)+1; window.__mediaImportToken=importToken; window.__mediaBusy=true; window.__activeMediaSelectionKey=selectionKey; if($('mediaChoose'))$('mediaChoose').disabled=true;updateAddTradeScreenshotUI();
   for(const key of ['__STATIC_PROOF_RESCUE_AUDIT__','__STATIC_PROOF_EXTRA_FRAMES__','__ENTRY_PIXEL_RECHECK__','__ORDER_FAILURE_AUDIT','__ORDER_STATIC_V452_AUDIT','__ORDER_STATIC_V453_GATES','__VIDEO_CAPTURE_AUDIT','__COVERAGE_RECOVERY_AUDIT','__ROW_RESCUE_DEBUG','__FRAME_REOCR_AUDIT','__POSITION_LOT_REOCR_AUDIT','__CURRENT_IMPORT_QUOTES','__ROW_LOT_REPAIR_AUDIT','__FX_ROW_REOCR_AUDIT','__FX_SPREAD_REOCR_AUDIT','__OBSERVED_PNL_CONVERSION__','__PENDING_REGION_RECOVERY_AUDIT'])window[key]=null;window.__activeMediaResultsForAudit=[];
   const stillCurrent=()=>window.__mediaImportToken===importToken;
@@ -7220,6 +7182,8 @@ $('mediaFile').addEventListener('change',async e=>{
   $('rateStatus').textContent='気配値・注文・ポジションを解析しています…';
   try{
     let videoSourcesForReuse=null;
+    let recoveredGbpJpy=null;
+    window.__GBPJPY_VIDEO_RECOVERY__=null;
     sharedVideoWorker=null;
     // v452: Safari can stall when decoding bundled WASM while simultaneously
     // seeking video frames. Finish video extraction before loading/starting OCR.
@@ -7377,6 +7341,12 @@ $('mediaFile').addEventListener('change',async e=>{
       const headerTradeStart=headerTradeTimes.length?Math.min(...headerTradeTimes):NaN;
       const headerCandidate=(videoSourcesForReuse.candidateSources||[]).filter(src=>src?.canvas&&!src.isControlCenter&&src.scrollBoundary==='top'&&Number(src.time)>=headerTradeStart-1.6&&Number(src.time)<headerTradeStart-.12).sort((a,b)=>Number(a.time)-Number(b.time))[0]||null;
       Object.defineProperty(videoSourcesForReuse,'accountHeaderCandidate',{value:headerCandidate,enumerable:false,configurable:true});
+      if(isVideo&&sharedVideoWorker&&normalizeSymbol(currentSymbol)==='EURGBP#'&&!aggregateVideoQuotes(results)['GBPJPY#']){
+        $('ocrStatus').textContent='GBPJPYの気配値を拡大して照合中…';
+        try{recoveredGbpJpy=await recoverGbpJpyFromQuotePixels(sharedVideoWorker,videoSourcesForReuse);}
+        catch(e){console.warn('[XM] GBPJPY_VIDEO_PIXEL_RECOVERY_FAILED',String(e?.message||e));}
+        if(!stillCurrent())return;
+      }
       delete videoSourcesForReuse.candidateSources; // release unselected canvases after bounded recovery
       results.expectedFrameCount=videoSourcesForReuse.length;
       results.videoDuration=Number(videoSourcesForReuse?.videoDuration||0);
@@ -7660,7 +7630,7 @@ $('mediaFile').addEventListener('change',async e=>{
       let mergedUsd=rescueUsdJpyFromMergedText(parsed.rawText||'');
       const currentMissing=!(prelimQuotes[currentSymbol]?.bid>0&&prelimQuotes[currentSymbol]?.ask>0)&&!mergedQuote;
       const refSymbol=cfg().quote==='JPY'?null:cfg().quote+'JPY#';
-      const refMissing=!!refSymbol&&!(prelimQuotes[refSymbol]?.bid>0&&prelimQuotes[refSymbol]?.ask>0); // A merged-text candidate is not proof of a verified conversion quote.
+      const refMissing=!!refSymbol&&!(prelimQuotes[refSymbol]?.bid>0&&prelimQuotes[refSymbol]?.ask>0)&&!(refSymbol==='GBPJPY#'&&recoveredGbpJpy); // A merged-text candidate is not proof of a verified conversion quote.
       if((currentMissing||refMissing)&&sharedVideoWorker){
         try{
           $('ocrStatus').textContent='価格だけ再確認中…';
@@ -7677,7 +7647,7 @@ $('mediaFile').addEventListener('change',async e=>{
         }catch(e){console.warn('[XM] QUOTE_RESCUE_FAILED',e)}
       }
       window.__lastQuoteRescue={
-        at:Date.now(),symbol:currentSymbol,requiredReference:refSymbol,referenceValidated:!refSymbol||!!prelimQuotes[refSymbol],referenceMissingAtRescue:refMissing,
+        at:Date.now(),symbol:currentSymbol,requiredReference:refSymbol,referenceValidated:!refSymbol||!!prelimQuotes[refSymbol]||(refSymbol==='GBPJPY#'&&!!recoveredGbpJpy),referenceMissingAtRescue:refMissing,
         current:prelimQuotes[currentSymbol]||mergedQuote||null,
         usdjpy:prelimQuotes['USDJPY#']||mergedUsd||null,
         referenceCandidates:filterUsableOCRResults(results).map(r=>({
@@ -7809,6 +7779,10 @@ $('mediaFile').addEventListener('change',async e=>{
     let quotes={}, usdjpy=null; window.__quoteMeta={};
     if(isVideo){
       quotes=aggregateVideoQuotes(results); window.__quoteMeta=quotes.__meta||{};
+      if(recoveredGbpJpy&&!quotes['GBPJPY#']){
+        quotes['GBPJPY#']=recoveredGbpJpy.quote;
+        window.__quoteMeta['GBPJPY#']=recoveredGbpJpy.meta;
+      }
       // v364: if the normal multi-frame aggregator still misses the SELECTED symbol,
       // recover only an explicit, sane Bid/Ask pair from THIS import's merged OCR text.
       // This never carries an old stored price and therefore cannot create stale-market data.
@@ -7903,7 +7877,7 @@ $('mediaFile').addEventListener('change',async e=>{
     const priceGateReady=requiredBid>0 && requiredAsk>0 && requiredRate>0;
     if(!priceGateReady){
       $('specWarning').style.display='block';
-      $('specWarning').textContent=`⚠ ${currentSymbol} の今回の価格またはUSD/JPY換算レートが未確定です。状態データの確定は継続し、価格だけ安全停止します。`;
+      $('specWarning').textContent=`⚠ ${currentSymbol} の今回の価格または${cfg().quote}/JPY換算レートが未確定です。状態データの確定は継続し、価格だけ安全停止します。`;
     }
 
     // 注文は今回の注文画面を最優先。保存済み注文を認識漏れの穴埋めには使わない。
@@ -8365,7 +8339,7 @@ $('mediaFile').addEventListener('change',async e=>{
     const quoteQuality=isVideo?(quoteCount?`安定スプレッド判定済み ${quoteCount}銘柄`:'安定価格を確定できた銘柄なし'):(quoteCount?'スクショ価格を検証済み':(Number.isFinite(tradeScreenPrice)?'トレード画面の現在価格を検証済み':'スクショ価格を検証済み'));
     const mediaState=quoteOnlyMedia
       ? '<span class="ok">✓ 気配値のみ更新完了</span><br><span class="warn">⚠ 現在ポジション/注文が今回の媒体にないためDEAD LINEは計算していません。</span>'
-      : (deadlineReady?'<span class="ok">DEAD LINE計算候補を生成</span>':(()=>{const miss=[];if(!positionDataValid)miss.push('現在ポジション');if(orderDataInvalid)miss.push('注文');if(!accountBalanceUsable())miss.push('口座残高');if(!(Number.isFinite(goldBid)&&Number.isFinite(goldAsk)))miss.push('Bid・Ask');if(!quoteRateFor(cfg()))miss.push('換算レート');return '<span class="warn gbpRecoveryPending">⚠ 読み込み・解析完了。ただし計算前提が揃っていないためDEAD LINEは安全停止中です。</span><br><span class="small">不足データ：'+(miss.join(' / ')||'計算条件')+'</span>'})());
+      : (deadlineReady?'<span class="ok">DEAD LINE計算候補を生成</span>':(()=>{const miss=[];if(!positionDataValid)miss.push('現在ポジション');if(orderDataInvalid)miss.push('注文');if(!accountBalanceUsable())miss.push('口座残高');if(!(Number.isFinite(goldBid)&&Number.isFinite(goldAsk)))miss.push('Bid・Ask');if(!quoteRateFor(cfg()))miss.push('換算レート');return '<span class="warn">⚠ 読み込み・解析完了。ただし計算前提が揃っていないためDEAD LINEは安全停止中です。</span><br><span class="small">不足データ：'+(miss.join(' / ')||'計算条件')+'</span>'})());
     const excludedText=isVideo?` / 無効フレーム除外 ${mediaQuality.excluded}件${mediaQuality.controlExcluded?`（コントロールセンター${mediaQuality.controlExcluded}件）`:''}`:'';
     const qualityText=isVideo?`有効 ${mediaQuality.usable}/${mediaQuality.expected}フレーム${excludedText}`:'スクショ1フレーム';
     const selectedPriceOk=Number.isFinite(goldBid)&&Number.isFinite(goldAsk);
@@ -8373,7 +8347,7 @@ $('mediaFile').addEventListener('change',async e=>{
     const selectedLabel=currentSymbol.replace(/#$/,'');
     const acctClass=xmAccountType==='unknown'?'warn':'ok';
     const quoteNames=Object.keys(quotes).filter(k=>quotes[k]?.bid>0&&quotes[k]?.ask>0).map(k=>k.replace(/#$/,'')).join(' / ');
-    $('ocrStatus').innerHTML=`<div class="mediaDone"><div class="title">✓ ${mediaLabel}解析完了</div><div class="grid2"><div class="item">${selectedLabel}価格 <b>${selectedPriceOk?'✓':'未取得'}</b></div><div class="item">${cfg().quote}→JPY換算 <b class="gbpConversionResult">${strictConversion(cfg().quote,'JPY',-1).ok?'✓':'未取得'}</b></div><div class="item">口座タイプ <b class="${acctClass}">${accountTypeLabel()}</b></div><div class="item">気配値取得 <b>${quoteNames?quoteNames.split(' / ').length:0}銘柄</b></div><div class="item full"><span class="muted">${quoteNames||'—'}</span></div><div class="item">解析フレーム <b>${qualityText}</b></div><div class="item">現在ポジション <b>${effectivePositionCount}件${retainedPositionOnly?'（継続）':''}</b></div><div class="item">今回のポジション証拠 <b>${positionEvidenceCount}件</b></div><div class="item">注文 <b>${found.length}件</b></div><div class="item">口座残高 <b>${Number.isFinite(accountSnapshot.balance)?Math.round(accountSnapshot.balance).toLocaleString('ja-JP')+'円'+(Number(accountSnapshot.credit)>0?' ＋Credit '+Math.round(accountSnapshot.credit).toLocaleString('ja-JP')+'円':''):'未取得'}</b></div><div class="item full"><span class="muted">${quoteQuality}</span><br>${mediaState}</div></div></div>${orderUpdateNote}${brokerAccountSnapshot?.pnlReconciliation?.verified?`<br><span class="ok">✓ MT5口座損益と各建玉の表示差額 ${brokerAccountSnapshot.pnlReconciliation.amount.toLocaleString('ja-JP')}円を ${brokerAccountSnapshot.pnlReconciliation.samples.length}時点で照合</span>`:''}`;
+    $('ocrStatus').innerHTML=`<div class="mediaDone"><div class="title">✓ ${mediaLabel}解析完了</div><div class="grid2"><div class="item">${selectedLabel}価格 <b>${selectedPriceOk?'✓':'未取得'}</b></div><div class="item">${cfg().quote}→JPY換算 <b>${strictConversion(cfg().quote,'JPY',-1).ok?'✓':'未取得'}</b></div><div class="item">口座タイプ <b class="${acctClass}">${accountTypeLabel()}</b></div><div class="item">気配値取得 <b>${quoteNames?quoteNames.split(' / ').length:0}銘柄</b></div><div class="item full"><span class="muted">${quoteNames||'—'}</span></div><div class="item">解析フレーム <b>${qualityText}</b></div><div class="item">現在ポジション <b>${effectivePositionCount}件${retainedPositionOnly?'（継続）':''}</b></div><div class="item">今回のポジション証拠 <b>${positionEvidenceCount}件</b></div><div class="item">注文 <b>${found.length}件</b></div><div class="item">口座残高 <b>${Number.isFinite(accountSnapshot.balance)?Math.round(accountSnapshot.balance).toLocaleString('ja-JP')+'円'+(Number(accountSnapshot.credit)>0?' ＋Credit '+Math.round(accountSnapshot.credit).toLocaleString('ja-JP')+'円':''):'未取得'}</b></div><div class="item full"><span class="muted">${quoteQuality}</span><br>${mediaState}</div></div></div>${orderUpdateNote}${brokerAccountSnapshot?.pnlReconciliation?.verified?`<br><span class="ok">✓ MT5口座損益と各建玉の表示差額 ${brokerAccountSnapshot.pnlReconciliation.amount.toLocaleString('ja-JP')}円を ${brokerAccountSnapshot.pnlReconciliation.samples.length}時点で照合</span>`:''}`;
     // Success is one coherent terminal state. Never leave internal progress at 3/8
     // after the UI already says 読み込み完了.
     window.__MEDIA_STAGE='8/8';window.__importStage='8/8';
@@ -8515,7 +8489,6 @@ $('mediaFile').addEventListener('change',async e=>{
       if($('mediaChoose'))$('mediaChoose').disabled=false;
       if($('mediaFile'))$('mediaFile').disabled=false;
       updateAddTradeScreenshotUI();
-      updateGbpRateSupplementUI();
       resetMediaPicker();
     }
   }
@@ -9032,7 +9005,7 @@ function setFinalReleaseGate(report){
     const invariant=validateReleaseInvariant(report);
     if(invariant.ok){
       el.className='ok';
-      el.innerHTML='<div class="gateTitle">✓ 最終整合性チェック PASS</div><div>'+(report.source==='additive-screenshot'?'基準動画と追加画像':applicableGbpRate()?'元動画と補足したGBPJPY':'元動画')+'の証拠・口座残高・DEAD LINE・注文判定・価格シナリオの一致を確認しました。</div>';
+      el.innerHTML='<div class="gateTitle">✓ 最終整合性チェック PASS</div><div>'+(report.source==='additive-screenshot'?'基準動画と追加画像':'元動画')+'の証拠・口座残高・DEAD LINE・注文判定・価格シナリオの一致を確認しました。</div>';
       window.__releaseReady=true;
       const st=buildCurrentTradeState();
       const qCount=Math.max(0,Number(window.__lastImportQuoteCount)||0);
@@ -9052,7 +9025,7 @@ function setFinalReleaseGate(report){
   const formatAmount=v=>Math.round(Number(v)).toLocaleString('ja-JP');
   const reason=identity&&Number.isFinite(identity.observed)&&Number.isFinite(identity.model)
     ? `MT5の損益 ${formatAmount(identity.observed)}円と建玉からの計算 ${formatAmount(identity.model)}円に、${formatAmount(Math.abs(identity.observed-identity.model))}円の差があります。スワップ・手数料・画面外の保有を含めて照合できるまで、DEAD LINEは表示しません。`
-    : report?.validation?.code==='CONVERSION_UNCONFIRMED'&&gbpRateSnapshotKey()?'GBP→円換算のGBPJPYが足りません。上の欄で補うまで、DEAD LINEは表示しません。':'読み取り情報と計算結果の整合性を確認できません。DEAD LINEは表示しません。';
+    : '読み取り情報と計算結果の整合性を確認できません。DEAD LINEは表示しません。';
   el.innerHTML='<div class="gateTitle">⚠ 最終整合性チェック NG</div><div>'+escapeHtml(reason)+'</div>';
   window.__releaseReady=false;
   // A failed final audit must not leave a seemingly actionable DEAD LINE on screen.
@@ -12161,7 +12134,7 @@ window.__XM_ACCOUNT_TYPE_TEST__=(()=>{
   const standardQuote=extractAllQuotesText(std);
   return {standard:a.type,kiwami:b.type,mixed:c.type,orderOnly:d.type,usdJpyNormalized:!!standardQuote['USDJPY#'],goldNormalized:!!standardQuote['GOLD#'],pass:a.type==='standard'&&b.type==='kiwami'&&c.type==='unknown'&&d.type==='unknown'&&!!standardQuote['USDJPY#']&&!!standardQuote['GOLD#']};
 })();
-window.__APP_BUILD__='v521-20261202';
+window.__APP_BUILD__='v522-20261202';
 window.__API_SELFTEST__={getPositions:typeof window.getPositions==='function',getOrders:typeof window.getOrders==='function',setPositions:typeof window.setPositions==='function',setOrders:typeof window.setOrders==='function',quoteMetaScope:typeof window.__quoteMeta==='object'};
 window.__V125_PENDING_ORDER_TEST__=(()=>{
   const t='GOLD# buy limit\n0.03 / 0 at 4577.90 placed\nGOLD# buy limit\n0.03 / 0 at 4528.25 placed\nGOLD# buy limit\n0.03 / 0 at 4603.95 placed';
@@ -12204,9 +12177,9 @@ window.__V125_SELFTEST__={
   atomicTradeSnapshot:typeof applyAuthoritativeTradeSnapshot==='function',
   transitionClassifier:typeof classifyTradeStateTransition==='function',
   fingerprint:typeof tradeStateFingerprint==='function',
-  build:'v521-20261202'
+  build:'v522-20261202'
 };
-window.__V125_POSITION_SESSION_TEST__={helpers:[normalizedPositionFingerprint,readVerifiedPositionSession,writeVerifiedPositionSession,hasVerifiedPositionSession,clearVerifiedPositionSession].every(fn=>typeof fn==='function'),maxAge:VERIFIED_POSITION_MAX_AGE_MS,build:'v521-20261202'};
+window.__V125_POSITION_SESSION_TEST__={helpers:[normalizedPositionFingerprint,readVerifiedPositionSession,writeVerifiedPositionSession,hasVerifiedPositionSession,clearVerifiedPositionSession].every(fn=>typeof fn==='function'),maxAge:VERIFIED_POSITION_MAX_AGE_MS,build:'v522-20261202'};
 if(!Object.values(window.__API_SELFTEST__).every(Boolean)){
   const missing=Object.entries(window.__API_SELFTEST__).filter(([,ok])=>!ok).map(([k])=>k);
   console.error('APP_API_INIT_FAILED',missing);

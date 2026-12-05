@@ -2,12 +2,12 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="build-id" content="v522-20261202">
+<meta name="build-id" content="v531-20261204">
 <meta name="robots" content="noindex,nofollow,noarchive">
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
 <meta http-equiv="Pragma" content="no-cache">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#050607">
-<title>Stop Out positioning｜デラポジ Pro v522</title>
+<title>Stop Out positioning｜デラポジ Pro v531</title>
 <style>
 :root{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",sans-serif}
 *{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#111}.app{max-width:760px;margin:auto;padding:16px}
@@ -836,7 +836,7 @@ h1 { margin-bottom: 2px !important; line-height: 1.02 !important; }
 </style></head>
 <body>
 <div class="app" id="appRoot">
-<h1>DeadLine positioning <span style="font-size:11px;color:#8b96a5;font-weight:700">v522</span></h1>
+<h1>DeadLine positioning <span style="font-size:11px;color:#8b96a5;font-weight:700">v531</span></h1>
 <div class="nav"><button id="navLC" class="active" type="button">LC</button><button id="navPnl" class="secondary" type="button">損益</button><button id="navCompare" class="secondary" type="button">口座比較</button></div>
 <div id="pageLC" class="page active">
 
@@ -1369,7 +1369,7 @@ function markMediaImportFailed(){
 window.__ocrReady = false;
 window.__ocrPromise = null;
 window.__BUNDLED_OCR_REQUIRED__=true;
-window.__ocrLoadStrategy = 'Bundled OCR + Blob Worker diagnostics'; window.__NETWORK_BUILD__='v522-20261202';
+window.__ocrLoadStrategy = 'Bundled OCR + Blob Worker diagnostics'; window.__NETWORK_BUILD__='v531-20261204';
 function loadScript(src,timeout=12000){
   window.__ocrScriptLoads=window.__ocrScriptLoads||{};
   if(window.Tesseract)return Promise.resolve();
@@ -1584,8 +1584,8 @@ function videoSamplingRegressionTest(){
     times.length===4&&pos>=2&&
     rescue.length===2&&rescue[0]===.64&&rescue[1]===.82};
 }
-window.__DEPLOYMENT_STATE__={build:'v522-20261202',controlledByServiceWorker:!!navigator.serviceWorker?.controller,url:location.href};
-window.__APP_BUILD__='v522-20261202';
+window.__DEPLOYMENT_STATE__={build:'v531-20261204',controlledByServiceWorker:!!navigator.serviceWorker?.controller,url:location.href};
+window.__APP_BUILD__='v531-20261204';
 window.__XM_CACHE_RESET_V81=true;
 window.__VIDEO_REGRESSION_FIXTURE__={
   duration:10.035,
@@ -1606,7 +1606,7 @@ function deploymentReloadWhenIdle(url){
   // GitHub Pages + iOS Safari can each retain stale HTML. Starting with v205,
   // verify the actually served index.html using a cache-busting request, and
   // clear only this app's legacy SW/Cache entries once per build.
-  const BUILD='v522-20261202', SHORT='v522';
+  const BUILD='v531-20261204', SHORT='v531';
   const status=()=>document.getElementById('deployStatus');
   const setStatus=(html)=>{const el=status();if(el)el.innerHTML=html};
   try{
@@ -1737,6 +1737,18 @@ try{specStore=JSON.parse(localStorage.getItem(SPEC_KEY)||'{}')||{}}catch(e){}
 // Recovery from the last fully committed trade snapshot. A torn legacy multi-key
 // write must not mix positions from one recording with orders from another.
 const TRADE_SNAPSHOT_KEY='xm_authoritative_trade_snapshot_v1';
+let localTradeWriteSerial=0,lastLocalTradeWrite=null;
+function readPersistedTradeJSON(){
+  try{return localStorage.getItem(TRADE_SNAPSHOT_KEY)}catch(_){return null;}
+}
+function persistTradeStores(positions,orders){
+  try{
+    const raw=JSON.stringify({version:1,positions,orders,at:Date.now()});
+    localStorage.setItem(TRADE_SNAPSHOT_KEY,raw);
+    if(localStorage.getItem(TRADE_SNAPSHOT_KEY)!==raw)return false;
+    lastLocalTradeWrite=raw;localTradeWriteSerial++;return true;
+  }catch(e){console.warn('[XM] TRADE_SNAPSHOT_PERSIST_FAILED',e);return false;}
+}
 try{
  const saved=JSON.parse(localStorage.getItem(TRADE_SNAPSHOT_KEY)||'null');
  if(saved&&saved.version===1&&saved.positions&&saved.orders&&typeof saved.positions==='object'&&typeof saved.orders==='object'){
@@ -2088,7 +2100,12 @@ function applyAdditiveTradeEvidence(snapshotPositions,snapshotOrders,refreshCont
   const changed=!!(pos.additions.length||ord.additions.length);
   const proofContext={...(refreshContext||{}),priorBrokerSnapshot:clonePlain(brokerAccountSnapshot),
     priorPnlVerified:currentPnlIdentityAudit(buildCurrentTradeState(),brokerAccountSnapshot).ok===true};
-  if(changed){positionStore[currentSymbol]=pos.merged;orderStore[currentSymbol]=ord.merged;}
+  if(changed){
+    const nextPositions={...positionStore,[currentSymbol]:pos.merged};
+    const nextOrders={...orderStore,[currentSymbol]:ord.merged};
+    if(!persistTradeStores(nextPositions,nextOrders))return {ok:false,reason:'TRADE_SNAPSHOT_PERSIST_FAILED',positionsAdded:[],ordersAdded:[]};
+    positionStore=nextPositions;orderStore=nextOrders;
+  }
   const refresh=applyAdditiveSnapshotRefresh(proofContext,pos.merged,!!pos.additions.length);
   if(!changed&&!refresh.updated)return {ok:true,changed:false,positionsAdded:[],ordersAdded:[],refresh};
   mediaSessionActive=true;positionDataValid=true;positionDataSource='ocr-additive';
@@ -2108,7 +2125,22 @@ function applyAdditiveTradeEvidence(snapshotPositions,snapshotOrders,refreshCont
   window.__ADDITIVE_ACCEPTANCE_AUDIT__=audit;window.__POST_IMPORT_AUDIT__=audit;setFinalReleaseGate(audit);
   return {ok:true,changed,positionsAdded:pos.additions,ordersAdded:ord.additions,refresh,audit};
 }
+const mediaTradeControlSelector='#symbol,#brokerProfile,#accountCurrency,#symbolLeverage,#contractSize,#balance,#leverage,#stopout,#usdjpy,#brokerPnl,#positions input,#orders input,#pageLC button[onclick]';
+const mediaLockedControls=new Set();
+function mediaTradeLocked(){return !!window.__mediaBusy||additiveScreenshotBusy;}
+function syncMediaTradeControls(){
+  if(mediaTradeLocked()){
+    for(const el of mediaLockedControls)if(!el.isConnected)mediaLockedControls.delete(el);
+    for(const el of document.querySelectorAll(mediaTradeControlSelector)){
+      if(!el.disabled){el.disabled=true;mediaLockedControls.add(el);}
+    }
+  }else{
+    for(const el of mediaLockedControls)el.disabled=false;
+    mediaLockedControls.clear();
+  }
+}
 function updateAddTradeScreenshotUI(){
+  syncMediaTradeControls();
   const btn=$('addTradeScreenshotBtn'),st=$('addTradeScreenshotStatus');
   if(btn)btn.disabled=additiveScreenshotBusy||!!window.__mediaBusy;
   if(st&&!fullVideoBaselineReady)st.textContent='初回は動画で全ポジションを読み込んでください。';
@@ -2139,14 +2171,7 @@ function applyAuthoritativeTradeSnapshot({positions=[],orders=[],source='ocr-tra
   // Other non-trade settings are best-effort and must not reject a valid trade.
   const candidatePositions={...positionStore,[currentSymbol]:nextPositions};
   const candidateOrders={...orderStore,[currentSymbol]:nextOrders};
-  let persisted=false;
-  try{
-    const snapshotJSON=JSON.stringify({version:1,positions:candidatePositions,orders:candidateOrders,at:Date.now()});
-    localStorage.setItem(TRADE_SNAPSHOT_KEY,snapshotJSON);
-    // A successful write call is not sufficient: verify the canonical state can be read back.
-    persisted=(localStorage.getItem(TRADE_SNAPSHOT_KEY)===snapshotJSON);
-  }catch(e){console.warn('[XM] TRADE_SNAPSHOT_PERSIST_FAILED',e)}
-  if(!persisted){
+  if(!persistTradeStores(candidatePositions,candidateOrders)){
     positionDataValid=false;orderDataInvalid=true;
     positionImportError='最新Trade状態を安全に保存できませんでした。';
     orderImportError='保存に失敗したため、前回状態を最新として使用しません。';
@@ -2302,13 +2327,25 @@ function currentPositionPnlJPY(o,c,bid=goldBid,ask=goldAsk){
  return qr>0?native*qr:null;
 }
 function renderPositions(lc=null,c=cfg()){const arr=getPositions();$('positionCount').textContent=positionDataValid?`${arr.length}件`:'—（未確認）';if(!positionDataValid){$('positions').innerHTML='<div class="dataLock"><strong>⚠ 保存済みポジションは現在の計算には使用していません。</strong><br>今回の読み込みで現在ポジションを確定できるまでDEAD LINEを表示しません。</div>';return}if(!arr.length){$('positions').innerHTML='<div class="small">現在の約定済みポジションはまだありません。注文スクショから自動認識します。</div>';return}$('positions').innerHTML=arr.map((o,i)=>{const px=Number(o.price),lot=Number(o.lot),qr=quoteRateFor(c);let nowPnl=currentPositionPnlJPY(o,c,goldBid,goldAsk);const lcLoss=lc!==null?lossAtLCJPY(o,lc,c):null;return `<div class="grid" style="margin-top:8px"><div><label>方向</label><input value="${escapeHtml(o.side)}" onchange="editPosition(${i},'side',this.value)"></div><div><label>Lot</label><input type="number" step=".01" value="${o.lot}" onchange="editPosition(${i},'lot',parseFloat(this.value)||0)"></div><div class="wide"><label>約定価格</label><input type="number" step="any" value="${o.price}" onchange="editPosition(${i},'price',parseFloat(this.value)||0)"></div><div class="wide small positionPnlLine">現在評価損益（概算）：${nowPnl!==null?formatJPYLoss(nowPnl):'—'}　／　LC時想定含み損：<span class="positionLcLossAmount">${lcLoss!==null?formatJPYLoss(lcLoss):'—'}</span></div></div>`}).join('')}
-window.editPosition=function(i,k,v){const a=getPositions();a[i][k]=v;setPositions(a);renderPositions();calc()}
-window.addPosition=function(){const a=getPositions();a.push({side:'Buy',lot:cfg().minLot||.01,price:Number.isFinite(goldBid)?goldBid:0});setPositions(a);renderPositions();calc()}
-window.resetPositions=function(){setPositions([]);renderPositions();calc()}
+function commitManualTradeRows(kind,rows){
+  const isOrder=kind==='orders';
+  const nextPositions=isOrder?positionStore:{...positionStore,[currentSymbol]:rows};
+  const nextOrders=isOrder?{...orderStore,[currentSymbol]:rows}:orderStore;
+  if(!persistTradeStores(nextPositions,nextOrders)){
+    $('ocrStatus').textContent='取引の変更を保存できませんでした。変更前の状態を保持しています。';
+    if(isOrder)renderOrders();else renderPositions();
+    calc();return false;
+  }
+  if(isOrder)setOrders(rows);else setPositions(rows);
+  return true;
+}
+window.editPosition=function(i,k,v){if(mediaTradeLocked()||!getPositions()[i])return;const a=getPositions().map((o,j)=>j===i?{...o,[k]:v}:o);if(commitManualTradeRows('positions',a)){renderPositions();calc()}}
+window.addPosition=function(){if(mediaTradeLocked())return;const a=[...getPositions(),{side:'Buy',lot:cfg().minLot||.01,price:Number.isFinite(goldBid)?goldBid:0}];if(commitManualTradeRows('positions',a)){renderPositions();calc()}}
+window.resetPositions=function(){if(!mediaTradeLocked()&&commitManualTradeRows('positions',[])){renderPositions();calc()}}
 function renderOrders(){const arr=getOrders();$('count').textContent=`${arr.length}件 / 想定追加約定 0件`;$('orders').innerHTML=arr.length?arr.map((o,i)=>`<div class="grid"><div><input aria-label="方向" value="${escapeHtml(o.side)}" onchange="editOrder(${i},'side',this.value)"></div><div><input aria-label="Lot" type="number" step=".01" value="${o.lot}" onchange="editOrder(${i},'lot',parseFloat(this.value)||0)"></div><div><input aria-label="価格" type="number" step="any" value="${o.price}" onchange="editOrder(${i},'price',parseFloat(this.value)||0)"></div><div class="orderDecisionCompact">—</div></div>`).join(''):'<div class="small">この銘柄の未約定注文はありません。</div>'}
-window.editOrder=function(i,k,v){const a=getOrders();a[i][k]=v;setOrders(a);calc()}
-window.addOrder=function(){const a=getOrders();a.push({side:'Buy Limit',lot:cfg().minLot||.01,price:Number.isFinite(goldBid)?Math.max(0,goldBid-(cfg().pip?cfg().pip*10:(cfg().point||.01)*100)):0});setOrders(a);renderOrders();calc()}
-window.resetOrders=function(){setOrders([]);renderOrders();calc()}
+window.editOrder=function(i,k,v){if(mediaTradeLocked()||!getOrders()[i])return;const a=getOrders().map((o,j)=>j===i?{...o,[k]:v}:o);if(commitManualTradeRows('orders',a))calc()}
+window.addOrder=function(){if(mediaTradeLocked())return;const a=[...getOrders(),{side:'Buy Limit',lot:cfg().minLot||.01,price:Number.isFinite(goldBid)?Math.max(0,goldBid-(cfg().pip?cfg().pip*10:(cfg().point||.01)*100)):0}];if(commitManualTradeRows('orders',a)){renderOrders();calc()}}
+window.resetOrders=function(){if(!mediaTradeLocked()&&commitManualTradeRows('orders',[])){renderOrders();calc()}}
 function marginAtPriceJPY(p,o,c,lev,contract,spread=0){
   // MT5 margin formulas depend on symbol calculation mode. For the supported
   // leveraged CFD/FX model, convert the market-price notional to JPY once.
@@ -4600,8 +4637,25 @@ function readScrolledTradeEndEvidence(canvas,text){
  if(!rows.length||parsed.pending.length)return null;
  const bands=detectVisualTradeRowBands(canvas);
  if(bands.length!==rows.length)return null;
- const w=canvas.width,h=canvas.height,y0=Math.ceil(bands.at(-1).bottom+h*.045),y1=Math.floor(h*.90);
- if(y1-y0<h*.12)return null;
+ const w=canvas.width,h=canvas.height,last=bands.at(-1);
+ let y0=Math.ceil(last.bottom+h*.045),y1=Math.floor(h*.90),compact=false;
+ if(y1-y0<h*.12){
+  // Caller verified the native scrollbar at the bottom. A dense terminal
+  // viewport has only a short clean strip between the printed last row and
+  // the toolbar. The price line itself and all physical rows must be present.
+  if(currentSymbol!=='GOLD#'||rows.length<7||new Set(rows.map(positionViewportKey)).size!==rows.length||
+     new Set(rows.map(o=>String(o.side).toLowerCase())).size!==1||
+     hasExplicitPendingSectionBoundary(text)||hasRobustPendingOrderRowText(text))return null;
+  const tail=bands.slice(-5),delta=tail.slice(1).map((b,i)=>b.center-tail[i].center);
+  const pitch=Math.min(...delta),pmax=Math.max(...delta);
+  if(pitch<h*.05||pmax>pitch*1.05)return null;
+  const lines=String(text).split(/\r?\n/).map(normalizeOcrLine).filter(Boolean);
+  const price=Number(rows.at(-1).price);
+  if(!lines.some(line=>{const m=line.match(/^(\d[\d,]*\.\d+)\s*(?:->|→|>|—|–|-|to)\s*(\d[\d,]*\.\d+)/i);return m&&Math.abs(normalizeOcrNumber(m[1])-price)<1e-8&&normalizeOcrNumber(m[2])>0}))return null;
+  y0=Math.ceil(last.bottom+pitch*.46);y1=Math.min(Math.floor(h*.908),Math.ceil(last.bottom+pitch*1.10));
+  if(y1-y0<Math.max(12,h*.012))return null;
+  compact=true;
+ }
  try{
   const d=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
   let dark=0,light=0,total=0;
@@ -4611,7 +4665,7 @@ function readScrolledTradeEndEvidence(canvas,text){
   }
   const blank=total?Math.max(dark,light)/total:0;
   if(total<100||blank<.9975)return null;
-  return {fingerprint:canonicalPositionFingerprint(rows),count:rows.length,blankFraction:blank,source:'scrolled-blank-tail-exact-visual-rows'};
+  return {fingerprint:canonicalPositionFingerprint(rows),count:rows.length,blankFraction:blank,source:compact?'compact-terminal-blank-tail':'scrolled-blank-tail-exact-visual-rows'};
  }catch(_){return null}
 }
 function hasIndependentScrolledTradeEnd(frame,results,rows){
@@ -4632,6 +4686,53 @@ function hasIndependentStaticTailWithPnlAnchor(frame,results,rows){
  const times=[...new Set(matching.map(r=>Number(r.time)).filter(Number.isFinite))].sort((a,b)=>a-b);
  if(times.length<3||times.at(-1)-times[0]<.4)return false;
  return matching.some(r=>r.staticTradeEnd?.fingerprint===fp&&r.staticTradeEnd.count===rows.length);
+}
+// Dense stationary GOLD list: validate the entire next potential row-title
+// slot, exact recognized rows and a stable account/P&L check across frames.
+function readDenseStaticTailProof(source,text,displayed){
+ if(currentSymbol!=='GOLD#'||!source?.canvas||source.scrollBoundary!=='none'||!Number.isFinite(source.time))return null;
+ if((displayed?.rows?.length||0)<7)return null;
+ const canvas=source.canvas,p=parseOCR(text),rows=sanitizeRecognizedPositions(p.positions||[]);
+ const account=parseAccountSnapshotFromText(text),bands=detectVisualTradeRowBands(canvas);
+ if(rows.length!==bands.length||rows.length!==displayed.rows.length||rows.length<7||
+    new Set(rows.map(positionViewportKey)).size!==rows.length||new Set(rows.map(o=>String(o.side).toLowerCase())).size!==1||
+    p.pending.length||hasExplicitPendingSectionBoundary(text)||hasRobustPendingOrderRowText(text)||
+    ![account.balance,account.equity,account.free,account.margin].every(Number.isFinite)||
+    !(account.balance>0&&account.equity>0&&account.margin>0)||
+    Math.abs(account.equity-account.margin-account.free)>2||!hasCoherentJpyAccountIdentity(text,account))return null;
+ const fp=canonicalPositionFingerprint(rows);
+ if(canonicalPositionFingerprint(displayed.rows)!==fp||new Set(displayed.rows.map(r=>Number(r.close))).size!==1)return null;
+ const w=canvas.width,h=canvas.height,last=bands.at(-1),tail=bands.slice(-5),gaps=tail.slice(1).map((b,i)=>b.center-tail[i].center);
+ const pitch=Math.min(...gaps),maxPitch=Math.max(...gaps);
+ if(!(pitch>=h*.04&&maxPitch<=pitch*1.045))return null;
+ const y0=Math.ceil(last.bottom+pitch*.59),y1=Math.ceil(last.bottom+maxPitch+3);
+ if(y0>last.top+pitch-3||y1>h*.906||y1-y0<Math.max(12,last.bottom-last.top+4))return null;
+ const x0=Math.floor(w*.035),x1=Math.floor(w*.965);
+ const data=canvas.getContext('2d',{willReadFrequently:true}).getImageData(x0,y0,x1-x0,y1-y0).data;
+ let dark=0,light=0,colored=0;
+ for(let k=0;k<data.length;k+=4){
+  const r=data[k],g=data[k+1],b=data[k+2],v=(r+g+b)/3;
+  if(v<40)dark++;else if(v>235)light++;
+  if((r>105&&r>g*1.42&&r>b*1.42&&r-g>35)||(b>100&&b>r*1.35&&b>g*1.12&&b-r>35))colored++;
+ }
+ if(colored>0||Math.max(dark,light)/(data.length/4)<.998)return null;
+ const residual=account.equity-account.balance-(Number(account.credit)||0)-displayed.rows.reduce((x,y)=>x+Number(y.pnl),0);
+ if(!Number.isFinite(residual))return null;
+ return {fp,residual,time:source.time,presented:source.presentation?.ok?source.presentation.mediaTime:null,
+   equity:account.equity,close:displayed.rows[0].close,count:rows.length,balance:account.balance,credit:Number(account.credit)||0,margin:account.margin};
+}
+function hasIndependentDenseStaticTail(frame,results,rows){
+ const e=frame?.denseStaticTail;if(!e||e.fp!==canonicalPositionFingerprint(rows)||e.count!==rows.length)return false;
+ const matching=(results||[]).filter(r=>r.denseStaticTail?.fp===e.fp&&
+   r.denseStaticTail.count===e.count&&r.denseStaticTail.balance===e.balance&&r.denseStaticTail.credit===e.credit&&
+   Math.abs(r.denseStaticTail.margin-e.margin)<=Math.max(2,e.margin*.004)).map(r=>r.denseStaticTail);
+ if(matching.some(r=>Math.abs(r.residual-e.residual)>8))return false;
+ const times=[...new Set(matching.map(r=>r.time))].sort((a,b)=>a-b);
+ if(times.length<3||times.at(-1)-times[0]<.4)return false;
+ const presented=[...new Set(matching.map(x=>x.presented).filter(Number.isFinite))].sort((a,b)=>a-b);
+ if(presented.length>=3&&presented.at(-1)-presented[0]>=.4)return true;
+ // Independent changing account values and prices exclude repeated OCR of a frozen frame.
+ return new Set(matching.map(x=>x.equity)).size>=3&&new Set(matching.map(x=>x.close)).size>=3;
 }
 function hasIndependentStaticTradeEnd(frame,results,rows){
  const fp=canonicalPositionFingerprint(rows),e=frame?.staticTradeEnd;
@@ -4708,7 +4809,7 @@ function recoverTrustedVideoPositionBasket(results,mergedText=''){
     // image share its proven boundary. Never borrow it from another instant.
     const verifiedOrderBoundary=verifiedOrders.authoritative&&verifiedOrders.terminalConfirmed&&(orderPixelsVerified(r)||Number.isFinite(r.frameIndex)&&(results||[]).some(peer=>peer!==r&&peer.frameIndex===r.frameIndex&&Math.abs(Number(peer.time)-Number(r.time))<1e-6&&orderPixelsVerified(peer)));
     const hasOrderBoundary=hasExplicitPendingSectionBoundary(text)||hasVerifiedStaticPositionToOrderBoundary(r,text,parsedFrame,account,rows)||verifiedOrderBoundary;
-    const hasTerminalBoundary=hasIndependentScrolledTradeEnd(r,results,rows)||hasIndependentStaticTradeEnd(r,results,rows)||hasIndependentStaticTailWithPnlAnchor(r,results,rows);
+    const hasTerminalBoundary=hasIndependentScrolledTradeEnd(r,results,rows)||hasIndependentStaticTradeEnd(r,results,rows)||hasIndependentStaticTailWithPnlAnchor(r,results,rows)||hasIndependentDenseStaticTail(r,results,rows);
     candidates.push({rows,time:Number(r?.time||0),frameIndex:Number.isFinite(r?.frameIndex)?r.frameIndex:null,hasAccountBoundary,hasOrderBoundary,hasTerminalBoundary,hasScrollableViewport:r?.scrollBoundary==='top'||r?.scrollBoundary==='middle',staticTailEvidence:r?.staticTailEvidence});
   }
   if(candidates.length){
@@ -4921,8 +5022,8 @@ function detectPendingSectionBar(canvas){
 }
 // A phone overlay covering the left edge can hide the first quantity digit.
 // Repeated OCR of that obstruction is not independent quantity evidence.
-function pendingQuantityPixelsOccluded(canvas,bands){
- const w=canvas.width,h=canvas.height,d=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
+function pendingQuantityPixelsOccluded(canvas,bands,pixels=null){
+ const w=canvas.width,h=canvas.height,d=pixels||canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
  for(const band of bands){
   const y0=Math.ceil(band.bottom+h*.007),y1=Math.min(Math.floor(h*.90),Math.ceil(band.bottom+h*.029));let covered=0,total=0;
   for(let y=y0;y<y1;y+=2){
@@ -4938,6 +5039,134 @@ function pendingQuantityPixelsOccluded(canvas,bands){
  }
  return false;
 }
+// A native-pixel check for one tested MT5 large-text iPhone layout.
+// No repair is made on a resized image, or from similar lots in other rows.
+function readNativePartialOrderRim(video,w,h){
+  if(w!==1206||h!==2622||!['GOLD#','GOLD'].includes(currentSymbol))return null;
+  const canvas=document.createElement('canvas');canvas.width=520;canvas.height=118;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  const starts=[926,1100,1352,1526,1700,1874,2048];
+  // Verify the compact native Trade layout before retaining any full row strips.
+  for(const y of starts){
+    ctx.drawImage(video,125,y,150,24,0,0,150,24);
+    const {data}=ctx.getImageData(0,0,150,24);
+    let red=0;
+    for(let j=0;j<data.length;j+=4)if(data[j]>120&&data[j]-data[j+1]>55&&data[j]-data[j+2]>55)red++;
+    if(red<65)return null;
+  }
+  return starts.map(y=>{
+    ctx.drawImage(video,0,y,520,118,0,0,520,118);
+    const {data}=ctx.getImageData(0,0,520,118),g=new Uint8Array(520*118);
+    for(let i=0,j=0;i<data.length;i+=4,j++)g[j]=Math.round((data[i]+data[i+1]+data[i+2])/3);
+    return {y,g};
+  });
+}
+function parseNativeOrderRimText(text){
+  const lines=String(text||'').split(/\r?\n/);
+  const quantities=[];
+  for(let i=0;i<lines.length;i++){
+    const label=lines[i].trim().match(/^(?:[)\]]\s*)?(GOLD|OLD)\s+sell\s+limit(\s+placed)?$/i);
+    if(!label)continue;
+    let j=i+1;while(j<lines.length&&/^[)\]]?$/.test(lines[j].trim())&&j<=i+9)j++;
+    if(!label[2]){
+      if(!/^placed$/i.test(lines[j]?.trim()))return null;
+      const badge=j++;while(j<lines.length&&/^[)\]]?$/.test(lines[j].trim())&&j<=i+9)j++;
+      // Remove the standalone badge so rewritten text has exactly one label.
+      lines[badge]='';
+      for(let h=badge+1;h<j;h++)lines[h]='';
+    }
+    const m=lines[j]?.trim().match(/^(\d?\.\d{2})\s*\/\s*0\s+at\s+(\d{4}\.\d{2})$/i);
+    if(!m)return null;
+    quantities.push({label:i,num:j,symbol:label[1].toUpperCase(),lot:m[1],price:m[2]});
+  }
+  const positions=parseOCR(text).positions;
+  if(quantities.length!==5||new Set(quantities.map(o=>o.price)).size!==5||
+     positions.length!==2||positions.some(o=>normalizeSymbol(o.symbol)!=='GOLD#'||!/^sell$/i.test(o.side)))return null;
+  if(quantities.slice(0,3).some(o=>o.symbol!=='GOLD'||!/^\d\./.test(o.lot))||
+     quantities.slice(0,4).some(o=>o.symbol!=='GOLD'))return null;
+  return {lines,positions,quantities};
+}
+function measureNativeOrderRim(raw,parsed,pnls){
+  if(!raw||!parsed||raw.length!==7)return null;
+  const regions=raw.map(o=>{
+    const g=o.g,at=(x,y)=>g[y*520+x];
+    let top=-1;
+    for(let y=54;y<=68;y++){
+      let n=0;for(let x=284;x<476;x++)if(at(x,y)<170)n++;
+      if(n>=5){top=y;break;}
+    }
+    if(top<57||top>66){return null;}
+    const bg=[];for(let y=top-3;y<top+38;y++)for(const x of [498,502,507,513])bg.push(at(x,y));
+    const ref=bg.sort((a,b)=>a-b)[Math.floor(bg.length/2)];
+    if(ref<207)return null;
+    return {top,shade:(x,y)=>{const bg=x<150?Math.max(at(78,y+top),at(79,y+top)):ref;return Math.max(0,Math.min(1,(bg-at(x,y+top))/(bg-58)))},at};
+  });
+  if(regions.some(r=>!r))return null;
+  const templates=Array.from({length:10},()=>[]);
+  const add=(s,x,r)=>{
+    for(const ch of String(s)){
+      if(ch==='.'){x+=14.325;continue;}
+      if(!/\d/.test(ch))return false;
+      templates[+ch].push({x:Math.round(x),r});x+=28.65;
+    }
+    return true;
+  };
+  for(let i=0;i<5;i+=1)add(parsed.quantities[i].price,305,regions[i+2]);
+  for(let i=0;i<2;i+=1){
+    const p=parsed.positions[i],close=Number((pnls||[]).find(o=>o.price===p.price&&o.lot===p.lot)?.close);
+    if(close>=1000&&close<10000)add(close.toFixed(2),325,regions[i]);
+  }
+  return {regions,templates};
+}
+function bestNativeRimDigit(target,x,templates,from,to){
+  const scores=templates.map(list=>{
+    let best=Infinity;
+    for(const s of list)for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+      let err=0;
+      for(let y=0;y<37;y++)for(let c=from;c<=to;c++)
+        err+=Math.abs(s.r.shade(s.x+c+dx,y+dy)-target.shade(Math.round(x)+c,y));
+      best=Math.min(best,err/(37*(to-from+1)));
+    }
+    return best;
+  });
+  const rank=[...scores.keys()].sort((a,b)=>scores[a]-scores[b]),a=scores[rank[0]],b=scores[rank[1]];
+  let ink=0;for(let y=0;y<37;y++)for(let c=from;c<=to;c++)ink+=target.shade(Math.round(x)+c,y);
+  return {digit:rank[0],error:a,gap:b-a,ink};
+}
+function proveNativeOrderRim(frame,measured,templates){
+  const work=frame.parsed,rs=measured.regions;
+  let clipped=0;
+  for(let i=0;i<5;i++){
+    const r=rs[i+2],q=work.quantities[i],overlay=r.at(15,r.top+19)<145;
+    if(overlay){
+      if(i<3||r.at(45,r.top+19)>=150)return null;
+      clipped++;
+    }else if(i>=3){return null;}
+    let result;
+    if(overlay){
+      // Only the seven exposed columns are used for the first digit.
+      result=bestNativeRimDigit(r,62,templates,10,16);
+      if(!(result.ink>14&&result.error<.024&&result.gap>.020))return null;
+    }else{
+      result=bestNativeRimDigit(r,62,templates,-11,11);
+      if(result.digit!==Number(q.lot[0])||result.error>.065||result.gap<.025)return null;
+    }
+    const cents=q.lot.slice(-2);
+    for(let j=0;j<2;j++){
+      const read=bestNativeRimDigit(r,Math.round(61.5+(j+1.5)*28.65),templates,-10,10);
+      if(read.digit!==Number(cents[j])||read.error>.065||read.gap<.020)return null;
+    }
+    const lot=result.digit+'.'+cents;
+    if(!(Number(lot)>0&&Number(lot)<10))return null;
+    work.lines[q.label]='GOLD sell limit placed';
+    work.lines[q.num]=lot+' / 0 at '+q.price;
+  }
+  if(clipped!==2)return null;
+  const text=work.lines.join('\n'),parsed=parseOCR(text);
+  if(parsed.pending.length!==5||!auditOcrLotBasket(parsed.pending,'order').ok)return null;
+  return {text,key:parsed.pending.map(o=>[o.side,o.lot,o.price].join('|')).join(';')};
+}
+
 function makePendingRegionRecoveryCanvas(source){
  const bar=detectPendingSectionBar(source);if(!bar)return null;
  const w=source.width,h=source.height,y=Math.max(0,bar.top-Math.round(h*.004)),bottom=Math.floor(h*.90),scale=Math.min(2.2,1100/w);
@@ -4945,13 +5174,13 @@ function makePendingRegionRecoveryCanvas(source){
  const out=document.createElement('canvas');out.width=Math.round(w*scale);out.height=Math.round((bottom-y)*scale);
  out.getContext('2d').drawImage(source,0,y,w,bottom-y,0,0,out.width,out.height);return out;
 }
-function readPendingPixelBoundary(canvas,text,boundary='none',sourcePendingLabelText=null){
+function readPendingPixelBoundary(canvas,text,boundary='none',sourcePendingLabelText=null,hasNativeOrderRim=false){
  const parsed=parseOCR(text);if(!parsed.pending.length)return null;
  const account=parseAccountSnapshotFromText(text),flat=Number.isFinite(account.equity)&&Number.isFinite(account.balance)&&Math.abs(account.equity-account.balance-(account.credit||0))<=2&&Math.abs(account.equity-account.free)<=2;
  if(!hasExplicitPendingSectionBoundary(text)&&!parsed.positions.length&&!flat&&boundary!=='bottom')return null;
  const w=canvas.width,h=canvas.height,bar=detectPendingSectionBar(canvas);if(!bar)return null;
  const bands=detectVisualTradeRowBands(canvas),rows=bands.filter(b=>b.top>bar.bottom),lastBand=rows.at(-1);
- if(pendingQuantityPixelsOccluded(canvas,rows))return {count:rows.length,blankTail:false,occluded:true,source:'quantity-left-edge-covered-by-overlay'};
+ if(!hasNativeOrderRim&&pendingQuantityPixelsOccluded(canvas,rows))return {count:rows.length,blankTail:false,occluded:true,source:'quantity-left-edge-covered-by-overlay'};
  if(!lastBand||rows.length!==parsed.pending.length||countVisibleSelectedPendingLabels(text,sourcePendingLabelText===null?null:{sourcePendingLabelText})!==rows.length)return null;
  if(lastBand.bottom>h*(boundary==='bottom'?.905:.85))return null;
  if(boundary==='bottom')return {count:rows.length,barTop:bar.top,barBottom:bar.bottom,lastBottom:lastBand.bottom,blankTail:true,endpoint:'verified-scroll-bottom',source:'mt5-contrast-section-bar-labeled-orders-and-scroll-bottom'};
@@ -5892,7 +6121,23 @@ function extractTradeScreenPriceFromResults(results,symbol=currentSymbol){
   return recent[recent.length-1].price;
 }
 
+function isBtcVideoQuoteSource(frame){
+  const text=String(frame?.data?.text||frame?.text||'');
+  // A trade's entry and current/close prices are not a Bid/Ask pair.
+  // BTC has no point-proof crosscheck in this parser, so the source
+  // must be a Quote screen, not a merged text block or a Trade crop.
+  if(frame?.isControlCenter||Number(frame?.visualTradeRows)>0||
+     /(?:BTCUSD|BICUSD|BTICUSD)[#S E]*\s+(?:buy|s[e3][l!i1]{1,2}|limit|stop)\b/i.test(text)||
+     hasStrongOpenPositionRowText(text)||hasRobustPendingOrderRowText(text))return false;
+  const field=/^\s*(?:BTCUSD|BICUSD|BTICUSD)#?(?=\s|$)/im.test(text);
+  const quotes=/(?:気配値|market\s+watch|^\s*quotes\s*$)/im.test(text)||
+     (/\b\d{1,2}[:°]\d{2}[:°]\d{2}\b/.test(text)&&/\bL\s*[:;：]/i.test(text)&&/\bH\s*[:;：]/i.test(text));
+  return field&&quotes;
+}
 function rescueCurrentQuoteFromMergedText(text,symbol=currentSymbol){
+  // Do not promote a loose trade text or mix separate timestamps for BTC.
+  // The video path requires a qualifying individual quote frame instead.
+  if(normalizeSymbol(symbol)==='BTCUSD#')return null;
   const all=extractAllQuotesText(String(text||''));
   const q=all[normalizeSymbol(symbol)]||all[symbol]||null;
   if(!q||!quoteSanity(symbol,q,quoteStore[symbol]||priceStore[symbol]))return null;
@@ -6051,6 +6296,469 @@ async function rescueVideoQuoteWithEarlyFrame(T,file,sources,sharedWorker,onProg
   },focusFrames,sharedWorker);
   q=filterUsableOCRResults(q);
   return [...r,...q];
+}
+// Video evidence without a verified Bid/Ask is a read-only OCR result, never a
+// current trading state. Prove individual rows with the original pixels of at
+// least two different decoded instants, rather than the merged OCR text.
+function parsePartialTradeColumns(raw,symbol){
+  const lines=String(raw||'').split(/\r?\n/).map(normalizeOcrLine).filter(Boolean);
+  const rows=[];
+  const num=x=>Number(String(x).replace(/,/g,''));
+  for(let i=0;i<lines.length-1;i++){
+    // Permit the usual OCR substitution in SELL, but only immediately after
+    // the selected instrument, with a readable quantity and a complete price row.
+    const m=lines[i].match(/^([A-Z][A-Z0-9]{2,}#?)\s+(buy|sell|sel[!1Il]|se[!1Il]{2})(?:\s+(limit))?(?:\s+(\d+\.\d{1,4})(?:\s+[+−-]?[\d ,.]+)?)?$/i);
+    if(!m||symbolFromText(m[1])!==symbol)continue;
+    const sell=m[2].toLowerCase()!=='buy';
+    const side=sell?'Sell':'Buy';
+    if(m[3]){
+      if(m[4])continue;
+      const a=lines[i+1].match(/^(\d+\.\d{1,4})\s*\/\s*0\s+at\s+(\d[\d,]*\.\d+)(?:\s+placed)?$/i);
+      if(!a)continue;
+      const lot=num(a[1]),price=num(a[2]);if(!(lot>0&&lot<=1000&&Number.isFinite(price)&&price>0))continue;
+      rows.push({symbol,side:side+' Limit',lot,price,kind:'order'});i++;continue;
+    }
+    if(!m[4])continue;
+    const a=lines[i+1].match(/^(\d[\d,]*\.\d+)\s*(?:->|→|>|—|–|-)\s*(\d[\d,]*\.\d+)(?:\s+[+−-]?[\d ,.]+)?$/);
+    if(!a)continue;
+    const lot=num(m[4]),price=num(a[1]),close=num(a[2]);
+    if(!(lot>0&&lot<=1000&&Number.isFinite(price)&&price>0&&Number.isFinite(close)&&close>0)||
+       Math.abs(price-close)/Math.max(price,close)>.30)continue;
+    rows.push({symbol,side,lot,price,kind:'position'});i++;
+  }
+  return rows;
+}
+async function focusUnpricedTradeRows(worker,sources,results,symbol,stillCurrent,onProgress){
+  if(!worker||!sources?.length)return [];
+  const isAnchor=r=>!r?.isControlCenter&&Number(r?.visualTradeRows)>=2&&
+    (parsePartialTradeColumns(r.sourcePendingLabelText||r.data?.text,symbol).length>0||
+     (r.displayedPositionPnl?.rows||[]).some(o=>o.symbol===symbol));
+  const anchors=(results||[]).filter(isAnchor).map(r=>Number(r.time)).filter(Number.isFinite);
+  if(!anchors.length)return [];
+  const byTime=new Map();
+  for(const src of [...sources,...(sources.candidateSources||[])]){
+    const time=Number(src.time);
+    if(!src.canvas||src.isControlCenter||!Number.isFinite(time)||byTime.has(time)||
+      !anchors.some(t=>Math.abs(t-time)<.85))continue;
+    const bands=detectVisualTradeRowBands(src.canvas);
+    if(bands.length<2)continue;
+    byTime.set(time,{src,bands,time});
+  }
+  const dated=[...byTime.values()].sort((a,b)=>a.time-b.time);
+  // For scrolling clips, spread samples over both ends instead of rereading
+  // the same viewport. No additional video seeks or recognition on success.
+  const picked=new Map();
+  for(let i=0;i<Math.min(dated.length,6);i++){
+    const row=dated[Math.round(i*(dated.length-1)/Math.max(1,Math.min(dated.length,6)-1))];
+    picked.set(row.time,row);
+  }
+  const out=[];
+  const clock=performance.now();let pass=0;
+  for(const {src,bands,time} of picked.values()){
+    if(!stillCurrent()||performance.now()-clock>9500)break;
+    onProgress?.(++pass,picked.size);
+    const c=src.canvas,w=c.width,h=c.height;
+    const p=c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
+    const blocked=bands.findIndex(b=>pendingQuantityPixelsOccluded(c,[b],p));
+    const clean=bands.slice(0,blocked<0?bands.length:blocked);
+    if(clean.length<2)continue;
+    const leftWidth=Math.round(w*.56);
+    const top=Math.max(0,Math.round(clean[0].top-h*.012));
+    const last=clean.at(-1);
+    const end=Math.min(Math.floor(h*.921),Math.round(last.bottom+h*.039),
+      blocked<0?h:Math.round(bands[blocked].top-h*.006));
+    if(end<=top+h*.065)continue;
+    const scale=Math.min(2.35,1120/leftWidth);
+    const canvas=document.createElement('canvas');canvas.width=Math.round(leftWidth*scale);canvas.height=Math.round((end-top)*scale);
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(c,0,top,leftWidth,end-top,0,0,canvas.width,canvas.height);
+    const image=ctx.getImageData(0,0,canvas.width,canvas.height);
+    const side=(Math.min(canvas.height-1,12)*canvas.width+Math.max(1,canvas.width-5))*4;
+    const dark=(image.data[side]+image.data[side+1]+image.data[side+2])/3<115;
+    for(let i=0;i<image.data.length;i+=4){
+      const v=.299*image.data[i]+.587*image.data[i+1]+.114*image.data[i+2],g=dark?255-v:v;
+      image.data[i]=image.data[i+1]=image.data[i+2]=g;
+    }
+    ctx.putImageData(image,0,0);
+    await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});
+    const result=await boundedOcrRecognition(worker,canvas);
+    const rows=parsePartialTradeColumns(result?.data?.text||'',symbol);
+    if(rows.length&&rows.length<=clean.length)out.push({time,rows,bandCount:clean.length});
+  }
+  // Read-only close-up for smaller text, limited to already decoded Trade
+  // views that have independent OCR anchors. The original viewer proof is
+  // kept intact; new rows can never be sent to a live basket or price store.
+  const zoom=[];
+  const supplemental=new Map();
+  for(const src of [...sources,...(sources.partialEarlySources||[])]){
+    const time=Number(src.time);
+    if(!src.canvas||src.isControlCenter||!Number.isFinite(time)||supplemental.has(time)||
+      !anchors.some(t=>Math.abs(t-time)<1.05))continue;
+    const bands=detectVisualTradeRowBands(src.canvas);
+    if(bands.length<2)continue;
+    supplemental.set(time,{src,bands,time});
+  }
+  const extended=[...supplemental.values()].sort((a,b)=>a.time-b.time);
+  // At least three early independent pictures matter when a top position
+  // scrolls off-screen; uniformly spaced samples can all miss the heading.
+  const samples=extended.slice(0,3);
+  for(let i=1;i<=3&&extended.length>3;i++){
+    const f=extended[Math.round(2+i*(extended.length-3)/3)];
+    if(f&&!samples.includes(f))samples.push(f);
+  }
+  const separateClock=performance.now();
+  for(const {src,bands,time} of samples){
+    if(!stillCurrent()||performance.now()-separateClock>6200)break;
+    const c=src.canvas,w=c.width,h=c.height;
+    const p=c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
+    // Never run this path on an overlapping phone control, including on
+    // rows beyond the original crop cut. Digital zoom cannot restore them.
+    if(pendingQuantityPixelsOccluded(c,bands,p))continue;
+    const top=Math.max(0,bands[0].top-Math.round(h*.007));
+    const end=Math.min(Math.floor(h*.92),bands.at(-1).bottom+Math.round(h*.030));
+    const left=Math.ceil(w*.46);
+    if(end-top<h*.055)continue;
+    const scale=Math.min(3.1,1260/left);
+    const crop=document.createElement('canvas');crop.width=Math.round(left*scale);crop.height=Math.round((end-top)*scale);
+    const cx=crop.getContext('2d',{willReadFrequently:true});cx.drawImage(c,0,top,left,end-top,0,0,crop.width,crop.height);
+    const v=cx.getImageData(0,0,crop.width,crop.height);
+    const values=[];
+    for(let i=4*(crop.width-4),y=0;y<crop.height;y+=8,i+=crop.width*32){
+      values.push((v.data[i]+v.data[i+1]+v.data[i+2])/3);
+    }
+    const dark=values.sort((a,b)=>a-b)[Math.floor(values.length/2)]<110;
+    for(let i=0;i<v.data.length;i+=4){
+      const g=(v.data[i]*3+v.data[i+1]*6+v.data[i+2])/10;
+      const ink=dark?Math.max(g,Math.max(v.data[i],v.data[i+1],v.data[i+2])*.87):255-g;
+      const value=255-Math.round(Math.min(255,Math.max(0,(ink-(dark?12:23))*1.46)));
+      v.data[i]=v.data[i+1]=v.data[i+2]=value;
+    }
+    cx.putImageData(v,0,0);
+    await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});
+    const result=await boundedOcrRecognition(worker,crop);
+    const rows=parsePartialTradeColumns(result?.data?.text||'',symbol);
+    if(rows.length&&rows.length<=bands.length)zoom.push({time,rows,bandCount:bands.length});
+  }
+  out.zoom=zoom;
+  return out;
+}
+// The supplemental pass records physical rows, not a portfolio. It never
+// changes an order, a quote, the account mode, or a calculation prerequisite.
+async function captureSupplementalTradePixels(v,w,h,ctx,view,endTime,ready,stillCurrent,rawTimes){
+  if(w<420||h/w<1.45||h/w>2.7||endTime<1.1)return [];
+  const times=rawTimes.filter((t,i)=>t<endTime-.10&&!rawTimes.slice(0,i).some(o=>Math.abs(o-t)<.19)).sort((a,b)=>a-b);
+  const src=[], clock=performance.now();
+  for(const t of times){
+    if(!stillCurrent()||performance.now()-clock>6500)break;
+    const pending=prepareVideoFramePresentation(v,t,260);
+    let report;
+    try{
+      if(Math.abs(Number(v.currentTime)-t)>.018){
+        const seek=ready('seeked',1500);v.currentTime=t;await seek;
+      }
+      report=await pending.ready;
+    }catch(_){continue;}finally{pending.dispose();}
+    if(!report.ok)await new Promise(resolve=>setTimeout(resolve,85));
+    if(v.readyState<2||Math.abs(v.currentTime-t)>.12)continue;
+    const time=report.ok&&Number.isFinite(report.mediaTime)?report.mediaTime:t;
+    if(src.some(x=>Math.abs(x.time-time)<.19))continue;
+    ctx.drawImage(v,0,0,view.width,view.height);
+    if(looksLikeIOSControlCenterCanvas(view,frameSharpnessScore(view)))continue;
+    const bands=detectVisualTradeRowBands(view);
+    if(bands.length<3)continue;
+    const pixels=ctx.getImageData(0,0,view.width,view.height).data;
+    const left=Math.floor(w*.56),top=Math.round(h*.092),bottom=Math.round(h*.91);
+    const crop=document.createElement('canvas'), dst=crop.getContext('2d',{willReadFrequently:true});
+    if(!dst)continue;
+    crop.width=Math.min(545,left);crop.height=Math.round((bottom-top)*crop.width/left);
+    const rowProof=bands.map(b=>{
+      let red=0,blue=0;
+      for(let y=b.top;y<=b.bottom;y+=2)for(let x=Math.floor(view.width*.11);x<Math.floor(view.width*.39);x+=2){
+        const n=(y*view.width+x)*4,r=pixels[n],g=pixels[n+1],q=pixels[n+2];
+        if(r>105&&r>g*1.42&&r>q*1.42&&r-g>35)red++;
+        if(q>100&&q>r*1.35&&q>g*1.12&&q-r>35)blue++;
+      }
+      return {y:(b.center*h/view.height-top)*crop.height/(bottom-top),
+        blocked:pendingQuantityPixelsOccluded(view,[b],pixels),
+        side:red>Math.max(8,blue*1.4)?'Sell':blue>Math.max(8,red*1.4)?'Buy':null};
+    }).filter(b=>b.y>0&&b.y<crop.height);
+    if(rowProof.filter(b=>b.side&&!b.blocked).length<3){crop.width=crop.height=0;continue;}
+    dst.drawImage(v,0,top,left,bottom-top,0,0,crop.width,crop.height);
+    const geometry={height:crop.height,width:crop.width,bands:rowProof,time};
+    // Release pixel buffers between samples, particularly on iOS.
+    let timer;
+    const png=await new Promise(resolve=>{
+      timer=setTimeout(()=>resolve(null),550);
+      crop.toBlob(resolve,'image/png');
+    }).finally(()=>{clearTimeout(timer);crop.width=crop.height=0;});
+    if(png?.size>0&&png.size<=1500000)src.push({...geometry,png});
+  }
+  return src;
+}
+async function supplementalTradeSources(file,symbol,results,stillCurrent){
+  const v=document.createElement('video');v.preload='auto';v.muted=true;v.defaultMuted=true;
+  v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('aria-hidden','true');
+  v.style.cssText='position:fixed;width:2px;height:2px;left:0;bottom:0;opacity:0.001;pointer-events:none';
+  const url=URL.createObjectURL(file);document.body.appendChild(v);
+  const ready=(type,ms,min=0)=>new Promise((resolve,reject)=>{
+    if(min&&v.readyState>=min){resolve();return;}
+    const finish=(error)=>{
+      clearTimeout(timer);v.removeEventListener(type,ok);v.removeEventListener('error',bad);
+      error?reject(error):resolve();
+    };
+    const ok=()=>finish(),bad=()=>finish(new Error('SUPPLEMENTAL_VIDEO_ERROR'));
+    const timer=setTimeout(bad,ms);
+    v.addEventListener(type,ok,{once:true});v.addEventListener('error',bad,{once:true});
+  });
+  try{
+    const metadata=ready('loadedmetadata',2500,1);v.src=url;v.load();await metadata;
+    if(!stillCurrent())return [];
+    const w=v.videoWidth,h=v.videoHeight,end=v.duration-.05;
+    if(!(w>0&&h>0&&Number.isFinite(end)))return [];
+    const view=document.createElement('canvas'),scale=Math.min(1,1280/Math.max(w,h));
+    view.width=Math.round(w*scale);view.height=Math.round(h*scale);
+    const ctx=view.getContext('2d',{willReadFrequently:true});
+    if(!ctx)return [];
+    const order=(results||[]).filter(x=>x?.visualTradeRows>=3&&!x.isControlCenter&&Number.isFinite(x.time)&&
+      (parsePartialTradeColumns(x.sourcePendingLabelText||x.data?.text,symbol).length||
+       (x.displayedPositionPnl?.rows||[]).some(r=>r.symbol===symbol))).map(r=>r.time).sort((a,b)=>a-b);
+    const a=order[0],b=order.at(-1);
+    if(symbol==='GOLD#'&&!Number.isFinite(a))return [];
+    let times;
+    if(symbol==='BTCUSD#'&&end>10){
+      // Reserve independent reads near the settled lower viewport instead
+      // of exhausting the entire budget on the opening rows of long scrolls.
+      times=[.15,.46,.78,end*.849,end*.896,end*.933];
+    }else if(symbol==='BTCUSD#')times=[.15,.46,.78,1.11,2.34,2.67,3.30,end*.68,end*.80];
+    else if(b-a<.7)times=[a-.20,a,a+.26,a+.57];
+    else times=[a-.24,a+.04,a+.36,a+.67,(2*a+b)/3,(a+2*b)/3,b-.29,b,b+.26];
+    // Earliest visible positions and the far end of the scroll are both sampled.
+    const sorted=times.filter(t=>t>=.08&&t<end-.1).slice(0,9);
+    return await captureSupplementalTradePixels(v,w,h,ctx,view,end,ready,stillCurrent,sorted);
+  }finally{
+    try{v.pause();v.removeAttribute('src');v.load();}catch(_){}
+    URL.revokeObjectURL(url);v.remove();
+  }
+}
+function btcPhysicalRows(lines,frame,symbol){
+  const found=[],used=new Set(), labels=Array.isArray(lines)?lines:[];
+  const present=labels.filter(x=>x?.bbox&&typeof x.text==='string'&&x.text.trim()).sort((a,b)=>a.bbox.y0-b.bbox.y0);
+  const labelPattern=symbol==='GOLD#'?
+    /^(?:G[O0]LD|XAUUSD)#?\s+(buy|se[l!1i]{2})(?:(?:\s+(limit|stop))(?:\s+placed)?|\s+(\d+\.\d{2}))$/i:
+    /^(?:B(?:TC|IC|TIC)USD)#?\s+(buy|se[l!1i]{2})(?:(?:\s+(limit|stop))(?:\s+placed)?|\s+(\d+\.\d{2}))$/i;
+  const active=/^(\d{4,7}\.\d{2})\s*(?:->|>|-)\s*(\d{4,7}\.\d{2})$/;
+  const pending=/^(\d+\.\d{2})\s*\/\s*0\s+at\s+(\d{4,7}\.\d{2})$/i;
+  for(let i=0;i<present.length-1;i++){
+    const a=present[i],b=present[i+1],m=normalizeOcrLine(a.text).match(labelPattern);
+    if(!m)continue;
+    const val=normalizeOcrLine(b.text).match(m[2]?pending:active);
+    const y=(a.bbox.y0+a.bbox.y1)*.5,dy=b.bbox.y0-a.bbox.y0;
+    if(!val||a.bbox.x0>frame.width*.11||b.bbox.x0>frame.width*.11||
+       dy<frame.height*.009||dy>frame.height*.052)continue;
+    const side=m[1].toLowerCase()==='buy'?'Buy':'Sell';
+    const idx=frame.bands.map((p,j)=>[p,j]).filter(([p])=>!p.blocked&&p.side===side&&Math.abs(p.y-y)<frame.height*.013).map(([,j])=>j);
+    if(idx.length!==1||used.has(idx[0]))continue;
+    // A detached price line must not jump backward onto the preceding row.
+    const center=frame.bands[idx[0]].y;
+    const next=frame.bands.filter(p=>p.y>center).sort((p,q)=>p.y-q.y)[0];
+    if(next&&(dy>(next.y-center)*.79||b.bbox.y1>next.y-frame.height*.005))continue;
+    const lot=Number(m[2]?val[1]:m[3]),price=Number(m[2]?val[2]:val[1]);
+    if(!(lot>0&&lot<=1000&&price>0))continue;
+    if(!m[2]&&Math.abs(price-Number(val[2]))/Math.max(price,Number(val[2]))>.30)continue;
+    used.add(idx[0]);
+    found.push({symbol,side:m[2]?side+' '+(m[2].toLowerCase()==='limit'?'Limit':'Stop'):side,lot,price,kind:m[2]?'order':'position',slot:idx[0]});
+  }
+  return found;
+}
+async function readBtcPhysicalViewports(worker,sources,stillCurrent,symbol){
+  const out=[],start=performance.now();
+  await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});
+  for(const f of (sources||[])){
+    if(!stillCurrent()||performance.now()-start>(symbol==='BTCUSD#'?18000:11500))break;
+    const result=await boundedOcrRecognition(worker,f.png);
+    const rows=btcPhysicalRows(result?.data?.lines,f,symbol);
+    if(rows.length)out.push({time:f.time, rows});
+  }
+  return out;
+}
+function mergeBtcPhysicalRows(readOnly,frames,lots,orderLots){
+  if(!['BTCUSD#','GOLD#'].includes(readOnly.symbol)||!frames?.length)return readOnly;
+  const bins=new Map();
+  for(const f of frames){
+    if(!Number.isFinite(f.time))continue;
+    const thisFrame=new Map();
+    for(const r of f.rows){
+      if(r.symbol!==readOnly.symbol||!Number.isInteger(r.slot)||r.slot<0||!(r.lot>0&&r.lot<=1000&&r.price>0))continue;
+      const k=r.kind+'|'+r.side+'|'+r.price, key=k+'|'+r.lot;
+      const local=thisFrame.get(key)||{k,r,slots:new Set()};
+      local.slots.add(r.slot);thisFrame.set(key,local);
+    }
+    for(const {k,r,slots} of thisFrame.values()){
+      if(!bins.has(k))bins.set(k,new Map());
+      const g=bins.get(k);
+      if(!g.has(r.lot))g.set(r.lot,{r,times:new Map()});
+      const hits=g.get(r.lot).times;
+      hits.set(f.time,Math.max(hits.get(f.time)||0,slots.size));
+    }
+  }
+  for(const group of bins.values()){
+    if(group.size!==1)continue;
+    const {r,times}=group.values().next().value;
+    const span=(a)=>a.length>=3&&Math.max(...a)-Math.min(...a)>=.5;
+    if(!span([...times.keys()]))continue;
+    const pos=r.kind==='position', old=(pos?lots:orderLots).get((pos?r.side:r.side.toLowerCase())+'|'+r.price);
+    if(old?.size&&(old.size!==1||!old.has(r.lot)))continue;
+    const list=pos?readOnly.positions:readOnly.orders;
+    const prior=list.find(o=>String(o.side).toLowerCase()===r.side.toLowerCase()&&o.price===r.price);
+    if(prior&&prior.lot!==r.lot)continue;
+    const multiple=[...times].filter(([,hits])=>hits>=2);
+    const count=span(multiple.map(([t])=>t))?Math.min(...multiple.map(([,hits])=>hits)):1;
+    if(prior){prior.visibleTogether=Math.max(prior.visibleTogether||1,count);continue;}
+    list.push({symbol:r.symbol,side:r.side,lot:r.lot,price:r.price,visibleTogether:count});
+  }
+  return readOnly;
+}
+
+function verifiedPartialVideoRows(results,focus=[]){
+  const byKey=new Map(), lots=new Map();
+  const accept=(time,rows,weight)=>{
+    const local=new Map();
+    for(const o of rows){
+      if(normalizeSymbol(o.symbol)!==currentSymbol||!/^(buy|sell)$/i.test(o.side)||!(o.lot>0&&o.lot<=1000)||!(o.price>0))continue;
+      const key=positionViewportKey(o), lotKey=o.side+'|'+o.price;
+      const set=lots.get(lotKey)||new Set();set.add(o.lot);lots.set(lotKey,set);
+      local.set(key,{o,count:(local.get(key)?.count||0)+1});
+    }
+    for(const [key,{o,count}] of local){
+      const rec=byKey.get(key)||{o,full:new Map(),text:new Map(),focusTimes:new Map()};
+      const out=weight===2?rec.full:weight===3?rec.focusTimes:rec.text;
+      // Multiple OCR modes at one instant never count as separate frames.
+      out.set(time,Math.max(out.get(time)||0,count));byKey.set(key,rec);
+    }
+  };
+  for(const r of results||[]){
+    const time=Number(r?.time), e=r?.displayedPositionPnl;
+    if(!Number.isFinite(time)||r?.isControlCenter)continue;
+    if(e?.source==='same-frame-monetary-text-and-cell-color')accept(time,e.rows||[],2);
+    // When the right-hand JPY cell is too small to OCR, re-use only explicitly
+    // printed rows from the original pass before any text resynthesis. Require
+    // the original pixels to contain at least this many visible Trade rows.
+    const lines=String(r?.sourcePendingLabelText||'').split(/\r?\n/).map(normalizeOcrLine).filter(Boolean);
+    const rows=[];
+    for(let i=0;i<lines.length-1;i++){
+      const m=lines[i].match(/^([A-Z][A-Z0-9]{2,}#?)\s+(buy|sell)\s+(\d+\.\d{1,4})(?:\s+[+−-]?[\d ,.]+)?$/i);
+      const n=lines[i+1].match(/^(\d[\d,]*\.\d+)\s*(?:->|→|>|—|–|-)\s*(\d[\d,]*\.\d+)(?:\s|$)/);
+      if(!m||!n||normPrice(n[1])<=0||normPrice(n[2])<=0)continue;
+      const symbol=symbolFromText(m[1]);if(!symbol||normalizeSymbol(symbol)!==currentSymbol)continue;
+      const price=normPrice(n[1]),close=normPrice(n[2]),lot=Number(m[3]);
+      if(Math.abs(price-close)/Math.max(price,close)>.30)continue;
+      rows.push({symbol,lot,price,side:m[2].toLowerCase()==='buy'?'Buy':'Sell'});
+    }
+    if(rows.length&&rows.length<=Number(r.visualTradeRows))accept(time,rows,1);
+  }
+  function normPrice(v){return Number(v.replace(/,/g,''))}
+  const coverage=(map,min,span)=>map.size>=min&&Math.max(...map.keys())-Math.min(...map.keys())>=span;
+  const physical=new Map(), focusOrders=new Map();
+  const note=(map,rows,time)=>{
+    const current=new Map();
+    for(const o of rows){
+      const k=o.side.toLowerCase()+'|'+o.lot+'|'+o.price, d=current.get(k)||{o,n:0};d.n++;current.set(k,d);
+    }
+    for(const [k,{o,n}] of current){
+      const d=map.get(k)||{o,times:new Map()};d.times.set(time,Math.max(n,d.times.get(time)||0));map.set(k,d);
+    }
+  };
+  const originalLots=new Map([...lots].map(([k,v])=>[k,v.size]));
+  for(const frame of focus){
+    const time=frame.time;
+    if(!Number.isFinite(time)||!frame.rows?.length||frame.rows.length>frame.bandCount)continue;
+    const pos=frame.rows.filter(o=>o.kind==='position');
+    accept(time,pos,3);
+    if(frame.rows.length===frame.bandCount)note(physical,pos,time);
+    note(focusOrders,frame.rows.filter(o=>o.kind==='order'),time);
+  }
+  const positions=[];
+  for(const {o,full,text,focusTimes} of byKey.values()){
+    const gotFocus=focusTimes&&coverage(focusTimes,3,.5);
+    const alsoOriginal=focusTimes&&coverage(focusTimes,2,.35)&&(full.size||text.size)&&coverage(new Map([...focusTimes,...text,...full]),3,.5);
+    const lotKey=o.side+'|'+o.price;
+    const previous=(coverage(full,2,.35)||coverage(text,3,.5))&&originalLots.get(lotKey)===1;
+    if(!previous&&((!gotFocus&&!alsoOriginal)||lots.get(lotKey)?.size!==1))continue;
+    // Identical rows are a minimum simultaneously visible count, never a
+    // total across scroll windows. A separate amount requires spatial proof.
+    const repeats=[...full].filter(([,n])=>n>=2);
+    const originalCount=coverage(new Map(repeats),2,.35)?Math.min(...repeats.map(([,n])=>n)):1;
+    const focused=physical.get(o.side.toLowerCase()+'|'+o.lot+'|'+o.price);
+    const separate=[...(focused?.times||[])].filter(([,n])=>n>=2);
+    const focusedCount=coverage(new Map(separate),2,.35)?Math.min(...separate.map(([,n])=>n)):1;
+    const visibleTogether=Math.max(originalCount,focusedCount);
+    positions.push({side:o.side,lot:o.lot,price:o.price,visibleTogether});
+  }
+  const orders=recoverTrustedVideoOrderBasket(results);
+  const verifiedOrders=orders.authoritative&&orders.terminalConfirmed&&!orders.incomplete&&!orders.conflict&&
+     orders.support>=3&&Array.isArray(orders.rows)&&orders.rows.every(o=>/^(buy|sell) limit$/i.test(o.side)&&
+       Number.isFinite(o.lot)&&o.lot>0&&Number.isFinite(o.price)&&o.price>0)?orders.rows:[];
+  // Partial orders are useful even when one other row (or the bottom
+  // boundary) cannot be read. Keep both a strict recurring-row gate and the
+  // existing stronger, complete-order proof. Neither modifies the live basket.
+  const exactOrders=[...verifiedOrders];
+  const origOrders=new Map(), competing=new Map();
+  for(const r of results||[]){
+    if(!Number.isFinite(r?.time)||r?.isControlCenter||!(r.visualTradeRows>=2)||r.pendingPixelBoundary?.occluded)continue;
+    note(origOrders,parsePartialTradeColumns(r.sourcePendingLabelText||'',currentSymbol).filter(o=>o.kind==='order'),r.time);
+  }
+  for(const {o} of [...origOrders.values(),...focusOrders.values(),...verifiedOrders.map(o=>({o}))]){
+    const k=o.side.toLowerCase()+'|'+o.price,s=competing.get(k)||new Set();s.add(o.lot);competing.set(k,s);
+  }
+  for(const [k,d] of focusOrders){
+    const {o,times}=d, orig=origOrders.get(k)?.times;
+    if(!coverage(times,3,.5)&&!(coverage(times,2,.35)&&orig?.size&&coverage(new Map([...times,...orig]),3,.5)))continue;
+    if(competing.get(o.side.toLowerCase()+'|'+o.price)?.size!==1)continue;
+    if(!exactOrders.some(x=>x.side.toLowerCase()===o.side.toLowerCase()&&x.lot===o.lot&&x.price===o.price))exactOrders.push(o);
+  }
+  // Validate the alternate contrast pass on its own so it cannot change a
+  // prior row's quantity/count, and so duplicate readings at a single
+  // instant are still counted once. Conflicting values do not get displayed.
+  if(focus.zoom?.length){
+    const extra=verifiedPartialVideoRows([],focus.zoom);
+    for(const o of extra.positions){
+      const k=o.side+'|'+o.price;
+      if(!positions.some(x=>x.side===o.side&&x.price===o.price)&&
+         (lots.get(k)?.size??0)===0)positions.push(o);
+      else if(!positions.some(x=>x.side===o.side&&x.price===o.price)&&
+         lots.get(k)?.size===1&&lots.get(k).has(o.lot))positions.push(o);
+    }
+    for(const o of extra.orders){
+      const k=o.side.toLowerCase()+'|'+o.price;
+      const old=competing.get(k);
+      if(!exactOrders.some(x=>x.side.toLowerCase()===o.side.toLowerCase()&&x.price===o.price)&&
+         (!old||(old.size===1&&old.has(o.lot))))exactOrders.push(o);
+    }
+  }
+  return mergeBtcPhysicalRows({positions,orders:exactOrders,symbol:currentSymbol},focus.native,lots,competing);
+}
+function appendQuoteBlockedVideoRows(result){
+  if(!result?.positions?.length&&!result?.orders?.length)return;
+  const host=$('ocrStatus'), details=document.createElement('details');
+  details.id='videoUnpricedRows';
+  details.className='small';
+  const summary=document.createElement('summary');
+  summary.textContent=(result.symbol?result.symbol.replace(/#$/,'')+'：':'')+'今回の動画で確認できた保有・注文を表示';
+  const warning=document.createElement('p');
+  warning.textContent='複数の画像で一致した行だけを表示。保有一覧の全件を保証しません。未確認の項目があるため、計算や保存には使いません。';
+  details.append(summary,warning);
+  for(const [heading,rows] of [['保有（方向 / Lot / 建値）',result.positions],['未約定（方向 / Lot / 注文価格）',result.orders]]){
+    if(!rows.length)continue;
+    const label=document.createElement('b'), list=document.createElement('ul');
+    label.textContent=heading;
+    for(const row of rows){
+      const li=document.createElement('li');
+      li.textContent=row.side+' / '+row.lot+' / '+formatPrice(row.price)+(row.visibleTogether>1?'（同じ画面で少なくとも'+row.visibleTogether+'行）':'');
+      list.appendChild(li);
+    }
+    details.append(label,list);
+  }
+  host.appendChild(details);
 }
 function currentMediaPriceSnapshot(){
   if(priceSource==='quote-board'&&mediaPriceFresh&&Number.isFinite(goldBid)&&Number.isFinite(goldAsk))return {bid:goldBid,ask:goldAsk,source:'quote-board'};
@@ -6432,7 +7140,8 @@ async function videoFrameSources(file,maxFrames=60,onProgress=null){
       if(Number.isFinite(rowCropBudget.importToken) && window.__mediaBusy && rowCropBudget.importToken===window.__mediaImportToken){
         videoRowCropInputs.set(copy,{budget:rowCropBudget,width:copy.width,height:copy.height,crops:new Map()});
       }
-      candidates.push({canvas:copy,time:t,fraction:f,frameIndex:candidates.length,isControlCenter,sharpness,fingerprint,scrollBoundary,presentation});
+      const nativeOrderRim=!isControlCenter&&candidates.filter(o=>o.nativeOrderRim).length<8?readNativePartialOrderRim(v,width,height):null;
+      candidates.push({nativeOrderRim,canvas:copy,time:t,fraction:f,frameIndex:candidates.length,isControlCenter,sharpness,fingerprint,scrollBoundary,presentation});
       onProgress?.(candidates.length,Math.max(baseFractions.length+2,(typeof allFractions!=='undefined'?allFractions.length:baseFractions.length)+2));
     };
     // First pass is visual only: no OCR cost. This lets the app discover where screens change.
@@ -6465,7 +7174,7 @@ async function videoFrameSources(file,maxFrames=60,onProgress=null){
     // latest protected Trade anchor whenever four quote-scroll changes were found.
     // Bound the work first, then restore chronological OCR order.
     captureStage='select-frames';
-    const frames=merged.slice(0,8).sort((a,b)=>a.time-b.time).map((x,i)=>({canvas:x.canvas,time:x.time,frameIndex:i,isControlCenter:false,fraction:x.fraction,sharpness:x.sharpness,fingerprint:x.fingerprint,scrollBoundary:x.scrollBoundary||'none'}));
+    const frames=merged.slice(0,8).sort((a,b)=>a.time-b.time).map((x,i)=>({nativeOrderRim:x.nativeOrderRim,canvas:x.canvas,time:x.time,frameIndex:i,isControlCenter:false,fraction:x.fraction,sharpness:x.sharpness,fingerprint:x.fingerprint,presentation:x.presentation,scrollBoundary:x.scrollBoundary||'none'}));
     window.__VIDEO_CAPTURE_AUDIT={build:window.__APP_BUILD__,duration,width,height,candidates:candidates.map(x=>({time:x.time,boundary:x.scrollBoundary,presented:!!x.presentation?.ok,mediaTime:x.presentation?.mediaTime,control:x.isControlCenter})),selected:frames.map(x=>({time:x.time,boundary:x.scrollBoundary}))};
     Object.defineProperty(frames,'candidateSources',{value:candidates.filter(x=>!x.isControlCenter),enumerable:false,configurable:true});
     Object.defineProperties(frames,{expectedFrameCount:{value:frames.length,enumerable:false},candidateFrameCount:{value:candidates.length,enumerable:false},videoDuration:{value:duration,enumerable:false}});
@@ -6581,6 +7290,7 @@ async function recognizeFileFrames(T,file,mode,onProgress,reuseSources=null,shar
       const bands=isTradeFrame?detectVisualTradeRowBands(sources[i].canvas):[];
       let visualTradeRows=bands.length;
       let data=r.data,recoveredRows=0;
+      const rawBeforeLotFix=sources[i].nativeOrderRim?String(data?.text||''):null;
       if(isTradeFrame && bands.length){
         const corrected=repairOccludedGoldPendingLabel(String(data?.text||''),bands.length);
         if(corrected!==String(data?.text||''))data={...data,text:corrected};
@@ -6648,7 +7358,10 @@ async function recognizeFileFrames(T,file,mode,onProgress,reuseSources=null,shar
         if(blank===null)return null;
         return {fingerprint:canonicalPositionFingerprint(rows),count:rows.length,blankFraction:blank};
       })();
-      results.push({staticTailEvidence,sourcePendingLabelText,verifiedFxQuotes,scrolledTradeEnd:isTradeFrame&&sources[i].scrollBoundary==='bottom'?readScrolledTradeEndEvidence(sources[i].canvas,String(data?.text||'')):null,staticTradeEnd:isTradeFrame?readStaticTradeEndEvidence(sources[i].canvas,String(data?.text||''),sources[i].scrollBoundary||'none',displayedPositionPnl):null,pendingPixelBoundary:isTradeFrame?readPendingPixelBoundary(sources[i].canvas,String(data?.text||''),sources[i].scrollBoundary||'none',sourcePendingLabelText):null,displayedPositionPnl,data,time:sources[i].time,frameIndex:sourceFrameIndex,isControlCenter:false,scrollBoundary:sources[i].scrollBoundary||'none',visualTradeRows,recoveredRows,recoveryAttempted:isTradeFrame&&bands.length>0&&((parseOCR(String(r?.data?.text||'')).positions||[]).length+(parseOCR(String(r?.data?.text||'')).pending||[]).length)<bands.length});
+      const denseStaticTail=isVideo&&isTradeFrame&&(!staticTailEvidence)&&mode!=='trade-column-recover'&&mode!=='pending-region-recover'
+        ?readDenseStaticTailProof(sources[i],String(data?.text||''),displayedPositionPnl):null;
+      if(denseStaticTail)(window.__STATIC_RETRY_AUDIT__??=[]).push(denseStaticTail);
+      results.push({nativeOrderRim:sources[i].nativeOrderRim,rawBeforeLotFix,denseStaticTail,staticTailEvidence,sourcePendingLabelText,verifiedFxQuotes,scrolledTradeEnd:isTradeFrame&&sources[i].scrollBoundary==='bottom'?readScrolledTradeEndEvidence(sources[i].canvas,String(data?.text||'')):null,staticTradeEnd:isTradeFrame?readStaticTradeEndEvidence(sources[i].canvas,String(data?.text||''),sources[i].scrollBoundary||'none',displayedPositionPnl):null,pendingPixelBoundary:isTradeFrame?readPendingPixelBoundary(sources[i].canvas,String(data?.text||''),sources[i].scrollBoundary||'none',sourcePendingLabelText):null,displayedPositionPnl,data,time:sources[i].time,frameIndex:sourceFrameIndex,isControlCenter:false,scrollBoundary:sources[i].scrollBoundary||'none',visualTradeRows,recoveredRows,recoveryAttempted:isTradeFrame&&bands.length>0&&((parseOCR(String(r?.data?.text||'')).positions||[]).length+(parseOCR(String(r?.data?.text||'')).pending||[]).length)<bands.length});
     }
   }finally{if(ownWorker){try{Promise.resolve(worker.terminate()).catch(e=>console.warn('[XM] OCR worker terminate skipped',e))}catch(e){console.warn('[XM] OCR worker terminate skipped',e)}}}
   results.expectedFrameCount=sources.expectedFrameCount||sources.length;
@@ -6747,6 +7460,27 @@ function recoverMissingAccountFloatingSign(canvas,text){
   if(red<20||red<=blue*4)return text;
   return text.slice(0,match.index)+match[1]+'-'+text.slice(match.index+match[1].length);
 }
+// Use original header pixels and both accounting identities to verify a lost minus.
+function rescueSignedAccountFrames(results,sources){
+  const corrected=[];
+  for(const r of filterUsableOCRResults(results)){
+    const t=String(r.data?.text||'');
+    if(!hasStrongOpenPositionRowText(t))continue;
+    const p=parseAccountSnapshotFromText(t);
+    if(![p.balance,p.equity,p.margin,p.free].every(Number.isFinite)||
+       !(p.balance>0&&p.equity>0&&p.margin>0&&p.equity<p.balance+(Number(p.credit)||0))||
+       Math.abs(p.equity-p.margin-p.free)>2||hasCoherentJpyAccountIdentity(t,p))continue;
+    const source=(sources||[]).find(x=>!x.isControlCenter&&x.frameIndex===r.frameIndex&&
+      Math.abs(Number(x.time)-Number(r.time))<.001);
+    if(!source?.canvas)continue;
+    const text=recoverMissingAccountFloatingSign(source.canvas,t);
+    if(text===t||!hasCoherentJpyAccountIdentity(text,p))continue;
+    corrected.push({...r,data:{...r.data,text}});
+  }
+  if(!corrected.length)return null;
+  const snapshot=aggregateAccountSnapshotFromResults(corrected);
+  return snapshot.balance>0&&snapshot.tradePrice>0?{snapshot,results:corrected}:null;
+}
 async function rescueVideoAccountHeader(T,file,results,sources,sharedWorker,onProgress){
   const fallback=bestTradeSourceForAccountRescue(results,sources);
   if(!fallback?.canvas)return null;
@@ -6801,6 +7535,7 @@ function aggregateVideoQuotes(results){
     const q2=extractAllQuotesText(r.data?.text||'');
     const symbols=new Set([...Object.keys(q1),...Object.keys(q2),...Object.keys(r.verifiedFxQuotes||{})]);
     for(const sym of symbols){
+      if(currentSymbol==='BTCUSD#'&&sym==='BTCUSD#'&&!isBtcVideoQuoteSource(r))continue;
       const prev=quoteStore[sym]||priceStore[sym];
       const textQ=r.verifiedFxQuotes?.[sym]||q2[sym],wordQ=q1[sym];
       const validPair=q=>{const ev=q?.pointEvidence||readFxSpreadEvidence(r.data?.text,sym,q);return q&&(q.glyphEvidence||hasCompleteFxQuoteDigits(r.data?.text,sym,q))&&!(ev.present&&!ev.ok)&&(quoteSanity(sym,q,prev)||(ev.ok&&ensureSpec(sym).type==='fx'&&q.ask>q.bid&&(q.ask-q.bid)/q.bid<=.003));};
@@ -6861,11 +7596,21 @@ function aggregateVideoQuotes(results){
   return out;
 }
 
+// The full-frame parser may miss a raised final digit that the row reader verified.
+function findSpreadVerifiedEarlierGoldQuote(results,bid,ask,accountTime){
+  if(currentSymbol!=='GOLD#'||!(Number.isFinite(accountTime)&&bid>0&&ask>bid))return null;
+  const q=filterUsableOCRResults(results).map(r=>({time:Number(r.time),pair:r.verifiedFxQuotes?.['GOLD#']}))
+    .filter(({time,pair})=>Number.isFinite(time)&&time+.15<accountTime&&
+      pair?.glyphEvidence===true&&pair.pointEvidence?.ok===true&&Number(pair.pointEvidence?.point)===.01&&
+      Math.abs(Number(pair.bid)-bid)<1e-8&&Math.abs(Number(pair.ask)-ask)<1e-8&&
+      Math.abs((ask-bid)/.01-Number(pair.pointEvidence?.points))<.025);
+  return q.length?{time:Math.max(...q.map(x=>x.time)),bid,ask}:null;
+}
 function findSelectedQuoteTimeFromResults(results,symbol=currentSymbol){
   const target=normalizeSymbol(symbol);
   const candidates=[];
   for(const r of filterUsableOCRResults(results||[])){
-    if(r?.isControlCenter)continue;
+    if(r?.isControlCenter||(target==='BTCUSD#'&&!isBtcVideoQuoteSource(r)))continue;
     const text=String(r?.data?.text||r?.text||'');
     const fromText=extractAllQuotesText(text);
     const fromWords=extractQuotesFromWords(r?.data?.words||[]);
@@ -6906,7 +7651,7 @@ function detectQuoteBeforeTradeTemporalEvidence(results,quoteMeta,symbol=current
   return false;
 }
 
-$('symbol').addEventListener('change',switchSymbol);$('symbolLeverage').addEventListener('input',()=>{const c=cfg();c.leverage=+$('symbolLeverage').value||1;specStore[currentSymbol]=c;saveAll();updateSpecUI();calc()});$('contractSize').addEventListener('input',()=>{$('contractSize').dataset.manual='1';const c=cfg();c.contract=+$('contractSize').value||1;c.manualContractAccount=activeBrokerProfile();specStore[currentSymbol]=c;saveAll();updateSpecUI();calc()});$('balance').addEventListener('input',()=>{const v=Number($('balance').value||0);if(v>0)setAccountBalance(v,'manual',0);else invalidateAccountData('手動残高が未入力です。');calc()});['stopout','usdjpy','brokerPnl'].forEach(id=>$(id).addEventListener('input',()=>{if(id==='usdjpy')manualUsdJpyVerifiedAt=Date.now();calc()}));
+$('symbol').addEventListener('change',()=>{if(mediaTradeLocked()){$('symbol').value=currentSymbol;return;}switchSymbol()});$('symbolLeverage').addEventListener('input',()=>{const c=cfg();c.leverage=+$('symbolLeverage').value||1;specStore[currentSymbol]=c;saveAll();updateSpecUI();calc()});$('contractSize').addEventListener('input',()=>{$('contractSize').dataset.manual='1';const c=cfg();c.contract=+$('contractSize').value||1;c.manualContractAccount=activeBrokerProfile();specStore[currentSymbol]=c;saveAll();updateSpecUI();calc()});$('balance').addEventListener('input',()=>{const v=Number($('balance').value||0);if(v>0)setAccountBalance(v,'manual',0);else invalidateAccountData('手動残高が未入力です。');calc()});['stopout','usdjpy','brokerPnl'].forEach(id=>$(id).addEventListener('input',()=>{if(id==='usdjpy')manualUsdJpyVerifiedAt=Date.now();calc()}));
 function resetMediaPicker(){
   const input=$('mediaFile');
   if(input) input.value='';
@@ -6935,6 +7680,7 @@ let mediaSelectionWatchdog=null;
 function clonePlain(v){try{return JSON.parse(JSON.stringify(v))}catch(e){return v}}
 function captureImportSnapshot(){
   return {
+    tradePersistenceSerial:localTradeWriteSerial,tradePersistenceRaw:readPersistedTradeJSON(),
     quoteStore:clonePlain(quoteStore),priceStore:clonePlain(priceStore),orderStore:clonePlain(orderStore),positionStore:clonePlain(positionStore),specStore:clonePlain(specStore),
     goldBid,goldAsk,priceUpdatedAt,priceSource,marketAskInferred,mediaPriceFresh,mediaUsdJpyFresh,mediaPriceEvidence:clonePlain(mediaPriceEvidence),mediaQuality:clonePlain(mediaQuality),
     positionDataValid,positionDataSource,positionImportError,orderDataInvalid,orderImportError,mediaSessionActive,fullVideoBaselineReady,xmAccountType,quoteMeta:clonePlain(window.__quoteMeta||{}),brokerAccountSnapshot:clonePlain(brokerAccountSnapshot),
@@ -6944,6 +7690,14 @@ function captureImportSnapshot(){
 }
 function restoreImportSnapshot(x){
   if(!x)return;
+  // Restore the disk snapshot too, but never undo a different tab's later commit.
+  if(localTradeWriteSerial>x.tradePersistenceSerial&&readPersistedTradeJSON()===lastLocalTradeWrite){
+    try{
+      if(x.tradePersistenceRaw===null)localStorage.removeItem(TRADE_SNAPSHOT_KEY);
+      else localStorage.setItem(TRADE_SNAPSHOT_KEY,x.tradePersistenceRaw);
+      lastLocalTradeWrite=x.tradePersistenceRaw;
+    }catch(e){console.warn('[XM] TRADE_SNAPSHOT_ROLLBACK_FAILED',e);}
+  }
   quoteStore=clonePlain(x.quoteStore)||{};priceStore=clonePlain(x.priceStore)||{};orderStore=clonePlain(x.orderStore)||{};positionStore=clonePlain(x.positionStore)||{};specStore=clonePlain(x.specStore)||{};
   goldBid=x.goldBid;goldAsk=x.goldAsk;priceUpdatedAt=x.priceUpdatedAt;priceSource=x.priceSource;marketAskInferred=!!x.marketAskInferred;mediaPriceFresh=!!x.mediaPriceFresh;mediaUsdJpyFresh=!!x.mediaUsdJpyFresh;mediaPriceEvidence=clonePlain(x.mediaPriceEvidence);mediaQuality=clonePlain(x.mediaQuality)||{total:0,usable:0,excluded:0,expected:0};
   positionDataValid=!!x.positionDataValid;positionDataSource=x.positionDataSource||'none';positionImportError=x.positionImportError||'';orderDataInvalid=!!x.orderDataInvalid;orderImportError=x.orderImportError||'';mediaSessionActive=!!x.mediaSessionActive;fullVideoBaselineReady=!!x.fullVideoBaselineReady;window.__quoteMeta=clonePlain(x.quoteMeta)||{};brokerAccountSnapshot=clonePlain(x.brokerAccountSnapshot)||emptyBrokerAccountSnapshot('rollback-missing');window.__currentTemporalQuoteBeforeTrade=!!x.temporalQuoteBeforeTrade;if(x.xmAccountType)setXMAccountType(x.xmAccountType);
@@ -7069,7 +7823,7 @@ $('mediaFile').addEventListener('change',async e=>{
     return;
   }
   const importToken=(window.__mediaImportToken||0)+1; window.__mediaImportToken=importToken; window.__mediaBusy=true; window.__activeMediaSelectionKey=selectionKey; if($('mediaChoose'))$('mediaChoose').disabled=true;updateAddTradeScreenshotUI();
-  for(const key of ['__STATIC_PROOF_RESCUE_AUDIT__','__STATIC_PROOF_EXTRA_FRAMES__','__ENTRY_PIXEL_RECHECK__','__ORDER_FAILURE_AUDIT','__ORDER_STATIC_V452_AUDIT','__ORDER_STATIC_V453_GATES','__VIDEO_CAPTURE_AUDIT','__COVERAGE_RECOVERY_AUDIT','__ROW_RESCUE_DEBUG','__FRAME_REOCR_AUDIT','__POSITION_LOT_REOCR_AUDIT','__CURRENT_IMPORT_QUOTES','__ROW_LOT_REPAIR_AUDIT','__FX_ROW_REOCR_AUDIT','__FX_SPREAD_REOCR_AUDIT','__OBSERVED_PNL_CONVERSION__','__PENDING_REGION_RECOVERY_AUDIT'])window[key]=null;window.__activeMediaResultsForAudit=[];
+  for(const key of ['__NATIVE_RIM_ORDER_AUDIT__','__STATIC_PROOF_RESCUE_AUDIT__','__STATIC_PROOF_EXTRA_FRAMES__','__ENTRY_PIXEL_RECHECK__','__ORDER_FAILURE_AUDIT','__ORDER_STATIC_V452_AUDIT','__ORDER_STATIC_V453_GATES','__VIDEO_CAPTURE_AUDIT','__COVERAGE_RECOVERY_AUDIT','__ROW_RESCUE_DEBUG','__FRAME_REOCR_AUDIT','__POSITION_LOT_REOCR_AUDIT','__CURRENT_IMPORT_QUOTES','__ROW_LOT_REPAIR_AUDIT','__FX_ROW_REOCR_AUDIT','__FX_SPREAD_REOCR_AUDIT','__OBSERVED_PNL_CONVERSION__','__PENDING_REGION_RECOVERY_AUDIT'])window[key]=null;window.__activeMediaResultsForAudit=[];
   const stillCurrent=()=>window.__mediaImportToken===importToken;
   let importSnapshot=null,sharedVideoWorker=null,prewarmedVideoWorkerPromise=null;
   // v452: An OCR/codec promise can hang without rejecting on iPhone Safari.
@@ -7227,6 +7981,7 @@ $('mediaFile').addEventListener('change',async e=>{
         });
       }
     }
+    if(!stillCurrent())return;
     // v233 reliability-first video path: OCR every sampled anchor once.
     // Four anchors are intentionally sparse (quote top / quote scroll / trade / late trade),
     // so this is still far cheaper than dense video OCR while guaranteeing that a short
@@ -7288,6 +8043,36 @@ $('mediaFile').addEventListener('change',async e=>{
         }
       }
 
+    // Trial only a bounded number of unused images. More OCR reads cannot
+    // bypass the existing top-to-bottom overlap and final account checks.
+    if(isVideo&&currentSymbol==='GOLD#'&&sharedVideoWorker&&videoSourcesForReuse.candidateSources&&
+       !recoverTrustedVideoPositionBasket(results,'').authoritative&&
+       !results.some(r=>hasRobustPendingOrderRowText(r.data?.text||''))){
+     const trades=results.filter(r=>!r.isControlCenter&&(parseOCR(r.data?.text||'').positions||[]).length>=5);
+     const compact=trades.filter(r=>r.scrolledTradeEnd?.source==='compact-terminal-blank-tail');
+     if(trades.length){
+      const latest=compact.at(-1), used=results.map(r=>Number(r.time));
+      const start=Math.min(...trades.map(r=>Number(r.time)));
+      const extras=(videoSourcesForReuse.candidateSources||[]).filter(x=>{
+       if(x.isControlCenter||x.scrollBoundary!=='bottom'||x.time<start||x.fraction<.57||
+          latest&&Math.abs(x.time-latest.time)>2.8||used.some(t=>Math.abs(x.time-t)<.13))return false;
+       const bs=detectVisualTradeRowBands(x.canvas),last=bs.at(-1),h=x.canvas.height;
+       if(bs.length<7||last.bottom<h*.78||last.bottom>h*.878)return false;
+       const gaps=bs.slice(-5).slice(1).map((b,i)=>b.center-bs.slice(-5)[i].center),pitch=Math.min(...gaps);
+       if(pitch<h*.05||Math.max(...gaps)>pitch*1.05)return false;
+       return Math.floor(h*.908)-Math.ceil(last.bottom+pitch*.46)>=Math.max(12,h*.012);
+      }).sort((a,b)=>Number(!!b.presentation?.ok)-Number(!!a.presentation?.ok)||b.time-a.time).slice(0,3)
+        .map((x,i)=>({...x,frameIndex:Math.max(-1,...videoSourcesForReuse.map(y=>Number(y.frameIndex)))+1+i}));
+      if(extras.length){
+       videoSourcesForReuse.push(...extras);
+       const q=await recognizeFileFrames(T,f,compact.length?'trade-fast':'trade-column-recover',m=>{if(stillCurrent())$('ocrStatus').textContent='保有一覧の末尾を再照合中…';},extras,sharedVideoWorker);
+       if(!stillCurrent())return;
+       results=[...results,...q].sort((a,b)=>a.time-b.time);
+       window.__COMPACT_RESCAN_AUDIT__=extras.map(x=>x.time);
+      }
+     }
+    }
+
     // Static proof requires three independent video instants. Visual deduplication
     // may retain only two Trade frames. Read at most two unused, already decoded
     // matching canvases; never lower the three-frame or completeness requirements.
@@ -7295,7 +8080,7 @@ $('mediaFile').addEventListener('change',async e=>{
       const proofFrames=results.filter(r=>{
         if(r.isControlCenter||r.scrollBoundary!=='none')return false;
         const p=parseOCR(r.data?.text||''),a=parseAccountSnapshotFromText(r.data?.text||'');
-        return !!r.staticTradeEnd||(r.pendingPixelBoundary?.blankTail&&r.pendingPixelBoundary.count===p.pending.length&&p.positions.length+p.pending.length===r.visualTradeRows&&hasVerifiedPositionTopBoundary(r,a));
+        return !!r.staticTradeEnd||!!r.denseStaticTail||(r.pendingPixelBoundary?.blankTail&&r.pendingPixelBoundary.count===p.pending.length&&p.positions.length+p.pending.length===r.visualTradeRows&&hasVerifiedPositionTopBoundary(r,a));
       });
       window.__STATIC_PROOF_RESCUE_AUDIT__={proofTimes:proofFrames.map(r=>r.time),candidates:videoSourcesForReuse?.candidateSources?.length||0};
       const usedTimes=results.map(r=>Number(r.time)),extra=[];
@@ -7307,6 +8092,7 @@ $('mediaFile').addEventListener('change',async e=>{
         const matching=proofFrames.some(r=>{
           const peer=(videoSourcesForReuse||[]).find(x=>x.frameIndex===r.frameIndex&&Math.abs(x.time-r.time)<1e-6);
           if(Math.abs(src.time-r.time)>.9)return false;
+          if(r.denseStaticTail&&!src.presentation?.ok)return false;
           if(src.staticVerificationResample&&r.staticTradeEnd){
             const bands=detectVisualTradeRowBands(src.canvas);
             if(bands.length===r.staticTradeEnd.count&&readStaticTradeBlankTail(src.canvas,bands)!==null)return true;
@@ -7346,6 +8132,20 @@ $('mediaFile').addEventListener('change',async e=>{
         try{recoveredGbpJpy=await recoverGbpJpyFromQuotePixels(sharedVideoWorker,videoSourcesForReuse);}
         catch(e){console.warn('[XM] GBPJPY_VIDEO_PIXEL_RECOVERY_FAILED',String(e?.message||e));}
         if(!stillCurrent())return;
+      }
+      // A clipping-sensitive top row can disappear before the next sampled
+      // scroll window. Keep at most two additional early canvases for the
+      // read-only OCR pass, and only when a same-import quote pair is absent.
+      const partialSelection=normalizeSymbol(currentSymbol);
+      if(['GOLD#','BTCUSD#'].includes(partialSelection)&&Number.isFinite(headerTradeStart)){
+        const partialMarket=aggregateVideoQuotes(results)[partialSelection];
+        if(!(partialMarket?.bid>0&&partialMarket?.ask>0)){
+          const pickedEarly=(videoSourcesForReuse.candidateSources||[])
+            .filter(x=>x?.canvas&&!x.isControlCenter&&x.time>=headerTradeStart-.3&&x.time<=headerTradeStart+1.05&&
+              !videoSourcesForReuse.some(v=>Math.abs(v.time-x.time)<.017))
+            .sort((a,b)=>a.time-b.time).slice(0,2);
+          Object.defineProperty(videoSourcesForReuse,'partialEarlySources',{value:pickedEarly,configurable:true});
+        }
       }
       delete videoSourcesForReuse.candidateSources; // release unselected canvases after bounded recovery
       results.expectedFrameCount=videoSourcesForReuse.length;
@@ -7710,6 +8510,57 @@ $('mediaFile').addEventListener('change',async e=>{
       }
     }
     if(videoSourcesForReuse?.pendingRegionSources)delete videoSourcesForReuse.pendingRegionSources;
+    if(isVideo&&currentSymbol==='GOLD#'&&recoverTrustedVideoOrderBasket(results).reason==='ORDER_QUANTITY_PIXEL_OCCLUDED'){
+      const market=aggregateVideoQuotes(results);
+      if(market[currentSymbol]?.bid>0&&market[currentSymbol]?.ask>0&&market['USDJPY#']?.bid>0&&market['USDJPY#']?.ask>0){
+        const byTime=new Map();
+        for(const r of results){
+          if(r.isControlCenter||r.scrollBoundary!=='none'||!r.nativeOrderRim||r.visualTradeRows!==7||
+             !r.displayedPositionPnl||!r.pendingPixelBoundary?.occluded||r.pendingPixelBoundary.count!==5||byTime.has(r.time))continue;
+          const p=parseNativeOrderRimText(r.rawBeforeLotFix),measure=measureNativeOrderRim(r.nativeOrderRim,p,r.displayedPositionPnl.rows);
+          if(!measure)continue;
+          byTime.set(r.time,{r,parsed:p,measure});
+        }
+        const c=[...byTime.values()].sort((a,b)=>a.r.time-b.r.time);
+        const templates=Array.from({length:10},(_,d)=>c.flatMap(x=>x.measure.templates[d]));
+        const pass=[];
+        if(c.length>=3&&templates.every(t=>t.length>=2)){
+          for(const f of c){const proof=proveNativeOrderRim(f,f.measure,templates);if(proof)pass.push({...f,proof});}
+        }
+        const src=new Map((videoSourcesForReuse||[]).filter(x=>x.nativeOrderRim).map(x=>[x.time,x.canvas]));
+        const proofs=new Map();
+        for(const f of pass){
+          const text=f.proof.text,canvas=src.get(f.r.time);
+          if(!canvas)continue;
+          const boundary=readPendingPixelBoundary(canvas,text,'none',text,true);
+          if(boundary?.blankTail&&boundary.count===5)proofs.set(f.r,{text,boundary});
+        }
+        const occluded=results.filter(r=>r.pendingPixelBoundary?.occluded);
+        const canReplace=proofs.size>=3&&pass.at(-1).r.time-pass[0].r.time>=.4&&
+          new Set(pass.map(f=>f.proof.key)).size===1&&occluded.every(r=>proofs.has(r))&&pass.length===c.length;
+        // Commit to local OCR results only if the existing order AND position
+        // verifiers accept all relevant frames; the app's final gates run again.
+        if(canReplace){
+          const trial=results.map(r=>{
+            if(!proofs.has(r))return r;
+            const {text,boundary}=proofs.get(r);
+            return {...r,pendingPixelBoundary:{...boundary,source:'verified-native-visible-quantity-rim'},sourcePendingLabelText:text,data:{...r.data,text}};
+          });
+          const orders=recoverTrustedVideoOrderBasket(trial), next=mergeParsedResults(trial);
+          const positions=recoverTrustedVideoPositionBasket(trial,next.rawText||'');
+          if(orders.authoritative&&orders.terminalConfirmed&&orders.rows.length===5&&positions.authoritative&&positions.rows.length===2){
+            results=trial;parsed=next;
+            window.__NATIVE_RIM_ORDER_AUDIT__={accepted:true,verifiedFrames:proofs.size};
+          }
+        }
+        if(!window.__NATIVE_RIM_ORDER_AUDIT__?.accepted)window.__NATIVE_RIM_ORDER_AUDIT__={accepted:false,frames:c.map(f=>f.r.time),pass:pass.map(f=>f.r.time),proof:proofs.size,occluded:occluded.length};
+      }
+    }
+    if(isVideo){
+      for(const r of results){delete r.nativeOrderRim;delete r.rawBeforeLotFix;}
+      for(const src of videoSourcesForReuse||[])delete src.nativeOrderRim;
+    }
+
     if(isVideo&&sharedVideoWorker){
       const conflict=recoverTrustedVideoPositionBasket(results,parsed.rawText||'');
       if(['cross-frame-entry-conflict','cross-frame-lot-conflict'].includes(conflict.source)&&conflict.conflictingEntries?.length===2){
@@ -7752,6 +8603,7 @@ $('mediaFile').addEventListener('change',async e=>{
                 // from these SAME pixels. Stale fingerprints cannot confirm or
                 // veto the new basket after a verified entry/Lot correction.
                 r.displayedPositionPnl=readDisplayedPositionPnlEvidence(src.canvas,fixed);
+                r.denseStaticTail=null;
                 r.staticTradeEnd=readStaticTradeEndEvidence(src.canvas,fixed,r.scrollBoundary||'none',r.displayedPositionPnl);
                 r.pendingPixelBoundary=readPendingPixelBoundary(src.canvas,fixed,r.scrollBoundary||'none',r.sourcePendingLabelText??null);
               }
@@ -7768,6 +8620,33 @@ $('mediaFile').addEventListener('change',async e=>{
       frameFxAudit:(window.__FX_ROW_REOCR_AUDIT||[]).slice(-30),
       spreadFxAudit:(window.__FX_SPREAD_REOCR_AUDIT||[]).slice(-30)
     };
+    let partialRowFocus=[];
+    if(isVideo&&sharedVideoWorker&&['GOLD#','BTCUSD#'].includes(currentSymbol)){
+      const market=aggregateVideoQuotes(results)[currentSymbol];
+      const basket=recoverTrustedVideoPositionBasket(results,parsed.rawText||'');
+      const orderBasket=recoverTrustedVideoOrderBasket(results);
+      if((!(market?.bid>0&&market?.ask>0)&&(parsed.positions.length||parsed.pending.length))||basket.incomplete||orderBasket.incomplete||orderBasket.conflict){
+        try{partialRowFocus=await focusUnpricedTradeRows(sharedVideoWorker,videoSourcesForReuse,results,currentSymbol,stillCurrent,(pass,total)=>{if(stillCurrent())$('ocrStatus').textContent=`保有・注文の文字を拡大して照合中… ${pass}/${total}`;});}
+        catch(e){console.warn('[XM] Partial trade proof unavailable',e);}
+        if(!stillCurrent())return;
+      }
+    }
+    if(isVideo&&sharedVideoWorker&&['GOLD#','BTCUSD#'].includes(currentSymbol)&&
+       (parsed.positions.length>=2||parsed.pending.length>=2)){
+      try{
+        const quotes=aggregateVideoQuotes(results);
+        const market=quotes[currentSymbol],reference=quotes['USDJPY#'];
+        if(!(market?.bid>0&&market?.ask>0&&reference?.bid>0&&reference?.ask>0)||
+           recoverTrustedVideoPositionBasket(results,parsed.rawText||'').incomplete){
+          $('ocrStatus').textContent='保有・注文の読み取りを画像で再確認中…';
+          const symbol=currentSymbol;
+          const additional=await supplementalTradeSources(f,symbol,results,stillCurrent);
+          if(stillCurrent())partialRowFocus.native=await readBtcPhysicalViewports(sharedVideoWorker,additional,stillCurrent,symbol);
+        }
+      }catch(e){console.warn('[XM] Supplemental Trade OCR skipped',String(e?.message||e));}
+      if(!stillCurrent())return;
+    }
+    if(videoSourcesForReuse)delete videoSourcesForReuse.partialEarlySources;
     if(sharedVideoWorker){releaseReusableOcrWorker(sharedVideoWorker);sharedVideoWorker=null;}
     // Account type is determined only from actual quote-board rows. Order/position-only
     // media never flips the account type, preventing an OCR-dropped '#' from changing profiles.
@@ -7791,7 +8670,11 @@ $('mediaFile').addEventListener('change',async e=>{
         if(rq){quotes[currentSymbol]=rq;window.__quoteMeta[currentSymbol]={source:'same-import-merged-text-rescue'};}
       }
       // A Bid-only rescue cannot establish Ask. Never manufacture a conversion spread.
-            if((parsed.positions.length||parsed.pending.length)&&!(quotes[currentSymbol]?.bid>0&&quotes[currentSymbol]?.ask>0))throw new Error('SELECTED_QUOTE_PAIR_UNCONFIRMED: 対象銘柄のBid・Askを動画から照合できません。推測スプレッドでは計算しません。');
+      if((parsed.positions.length||parsed.pending.length)&&!(quotes[currentSymbol]?.bid>0&&quotes[currentSymbol]?.ask>0)){
+        const problem=new Error('SELECTED_QUOTE_PAIR_UNCONFIRMED: この動画ではBid・Askを両方確認できないため、DEAD LINEは計算しません。');
+        problem.verifiedReadOnlyRows=verifiedPartialVideoRows(results,partialRowFocus);
+        throw problem;
+      }
       window.__VIDEO_CONVERSION_SCOPE__=new Set(Object.keys(quotes).map(normalizeSymbol));
       const usd=quotes['USDJPY#']; if(usd?.bid){usdjpy=+usd.bid;mediaUsdJpyFresh=true;}
     }else{
@@ -7899,7 +8782,11 @@ $('mediaFile').addEventListener('change',async e=>{
     let authoritativeVideoPositions=isVideo?recoverAuthoritativeVideoPositions(results):[];
     window.__activeMediaResultsForAudit=isVideo?results:[];
     const trustedVideoBasket=isVideo?recoverTrustedVideoPositionBasket(results,parsed.rawText||rawAllText||''):{rows:[],authoritative:false,source:'still'};
-    if(isVideo&&trustedVideoBasket.incomplete)throw new Error(trustedVideoBasket.reason);
+    if(isVideo&&trustedVideoBasket.incomplete){
+      const error=new Error(trustedVideoBasket.reason);
+      error.verifiedReadOnlyRows=verifiedPartialVideoRows(results,partialRowFocus);
+      throw error;
+    }
     if(isVideo && trustedVideoBasket.authoritative)authoritativeVideoPositions=trustedVideoBasket.rows;
     // Last-resort recovery from the unfiltered OCR aggregate. This is still strict:
     // only explicit symbol + side + lot + entry→current rows are accepted, and pending
@@ -7988,7 +8875,9 @@ $('mediaFile').addEventListener('change',async e=>{
       window.__ORDER_FAILURE_AUDIT={reason:trustedVideoOrders.reason||'ORDER_BASKET_CONFLICT',
         isStatic,maxLabels,parsedCounts,frameCount:visibleFrames.length,staticAudit:window.__ORDER_STATIC_V452_AUDIT,staticGates:window.__ORDER_STATIC_V453_GATES};
       if(isStatic){
-        throw new Error('ORDER_STATIC_OCR_UNCONFIRMED: 注文画面はスクロール不要ですが、OCRで全行の数量・価格を確定できません。誤計算防止のため停止しました。');
+        const error=new Error('ORDER_STATIC_OCR_UNCONFIRMED: 注文画面の全行の数量・価格を確認できないため、DEAD LINEは計算しません。');
+        error.verifiedReadOnlyRows=verifiedPartialVideoRows(results,partialRowFocus);
+        throw error;
       }
       if(trustedVideoOrders.conflict){
         throw new Error('ORDER_BASKET_CONFLICT: 注文のOCR結果がフレーム間で一致しません。誤計算防止のため停止しました。');
@@ -8163,7 +9052,7 @@ $('mediaFile').addEventListener('change',async e=>{
     if(isVideo && !(Number.isFinite(accountSnapshot.balance)&&accountSnapshot.balance>0)){
       try{
         setImportStage('7/8','口座残高を再確認中…');
-        const rescuedAccount=await rescueVideoAccountHeader(
+        const rescuedAccount=rescueSignedAccountFrames(results,videoSourcesForReuse)||await rescueVideoAccountHeader(
           T,f,results,videoSourcesForReuse,sharedVideoWorker,
           p=>{$('ocrStatus').textContent=`口座残高再確認OCR中… ${p}%`}
         );
@@ -8182,26 +9071,41 @@ $('mediaFile').addEventListener('change',async e=>{
       }catch(e){console.warn('[XM] ACCOUNT_HEADER_RESCUE_FAILED',e)}
     }
 
-    adoptAccountScope(results);
-    // Final asynchronous boundary before committing the account/position/order state.
+    // Final asynchronous boundary before committing any account/position/order state.
     if(!stillCurrent())return;
+    adoptAccountScope(results);
     if(isVideo)window.__OBSERVED_PNL_CONVERSION__=verifyObservedPnlConversion(results,positions,found,quotes,Number(cfg().contract));
     const accountCapturedThisImport=Number.isFinite(accountSnapshot.balance)&&accountSnapshot.balance>0;
     if(accountCapturedThisImport){
       setAccountBalance(accountSnapshot.balance,'mt5-ocr',Number.isFinite(accountSnapshot.credit)?accountSnapshot.credit:0);
       const snapshotTradePrice=Number(accountSnapshot.tradePrice);
       const observedClose=Number.isFinite(snapshotTradePrice)&&snapshotTradePrice>0?snapshotTradePrice:extractTradeScreenPrice(accountSnapshot.sourceText||'',currentSymbol);
-      const tradePriceEvidence=accountSnapshot.tradePriceEvidence||extractTradeScreenPriceEvidence(accountSnapshot.sourceText||'',currentSymbol);
+      let tradePriceEvidence=accountSnapshot.tradePriceEvidence||extractTradeScreenPriceEvidence(accountSnapshot.sourceText||'',currentSymbol);
+      // When an adjacent broken pending label swallowed the only open row,
+      // use the independently aligned monetary row from the same account image.
+      if(isVideo&&currentSymbol==='GOLD#'&&positions.length===1&&/^buy$/i.test(positions[0].side)&&!Number.isFinite(tradePriceEvidence.price)){
+        const row=results.find(r=>r.frameIndex===accountSnapshot.frameIndex&&Math.abs(Number(r.time)-Number(accountSnapshot.time))<.001&&
+          r.data?.text===accountSnapshot.sourceText&&r.displayedPositionPnl?.rows?.length===1)?.displayedPositionPnl?.rows?.[0];
+        const q=Number(row?.close),residual=accountSnapshot.equity-accountSnapshot.balance-(Number(accountSnapshot.credit)||0);
+        const move=q-Number(positions[0].price),rate=positionConversionProof(cfg(),move,'buy').rate;
+        const model=move*Number(positions[0].lot)*Number(cfg().contract)*Number(rate);
+        if(row&&q>0&&Number(rate)>0&&positionViewportKey(row)===positionViewportKey(positions[0])&&
+           Math.abs(row.pnl-residual)<=2&&Math.abs(row.pnl-model)<=3){
+          tradePriceEvidence={price:q,side:'buy',sampleCount:1,dispersion:0,source:'verified-same-frame-money-row'};
+        }
+      }
       const observedSpread=Number.isFinite(goldAsk)&&Number.isFinite(goldBid)?Math.max(0,goldAsk-goldBid):0;
-      const sameImportQuote=isVideo?findSelectedQuoteTimeFromResults(results,currentSymbol):null;
+      const sameImportQuote=isVideo?(findSelectedQuoteTimeFromResults(results,currentSymbol)||
+        findSpreadVerifiedEarlierGoldQuote(results,goldBid,goldAsk,Number(accountSnapshot.time))):null;
       const allSell=positions.length>0&&positions.every(o=>/^sell$/i.test(String(o.side||'')));
       const allBuy=positions.length>0&&positions.every(o=>/^buy$/i.test(String(o.side||'')));
       // MT5's position current-price column is Ask for Sell positions and Bid
       // for Buy positions. Convert it to one Bid coordinate only for a
       // homogeneous basket; mixed baskets keep the conservative quote anchor.
       const tradeSideCompatible=(allSell&&tradePriceEvidence?.side==='sell')||(allBuy&&tradePriceEvidence?.side==='buy');
-      const sameFrameBid=tradeSideCompatible&&Number.isFinite(observedClose)&&observedClose>0
-        ? (allSell?observedClose-observedSpread:allBuy?observedClose:null)
+      const verifiedClose=tradePriceEvidence.source==='verified-same-frame-money-row'?tradePriceEvidence.price:observedClose;
+      const sameFrameBid=tradeSideCompatible&&Number.isFinite(verifiedClose)&&verifiedClose>0
+        ? (allSell?verifiedClose-observedSpread:allBuy?verifiedClose:null)
         : null;
       brokerAccountSnapshot={
         symbol:currentSymbol,
@@ -8214,8 +9118,8 @@ $('mediaFile').addEventListener('change',async e=>{
         free:Number.isFinite(accountSnapshot.free)?Number(accountSnapshot.free):null,
         marginLevel:Number.isFinite(accountSnapshot.marginLevel)?Number(accountSnapshot.marginLevel):null,
         anchorBid:Number.isFinite(sameFrameBid)&&sameFrameBid>0?sameFrameBid:null,
-        anchorAsk:tradeSideCompatible&&Number.isFinite(observedClose)&&observedClose>0
-          ?(allSell?observedClose:allBuy&&sameImportQuote?observedClose+observedSpread:null):null,
+        anchorAsk:tradeSideCompatible&&Number.isFinite(verifiedClose)&&verifiedClose>0
+          ?(allSell?verifiedClose:allBuy&&sameImportQuote?verifiedClose+observedSpread:null):null,
         anchorAskSource:allSell?'trade-row':allBuy&&sameImportQuote?'same-import-spread-estimate':'unconfirmed',
         anchorFrameIndex:Number.isFinite(accountSnapshot.frameIndex)?Number(accountSnapshot.frameIndex):null,
         anchorVideoTime:Number.isFinite(accountSnapshot.time)?Number(accountSnapshot.time):null,
@@ -8305,6 +9209,11 @@ $('mediaFile').addEventListener('change',async e=>{
       // position decision, so state changes cannot interleave mid-import.
       setOrders(stagedVideoOrders);
     }
+    if(positionImportAction!=='atomic'&&
+        (tradeStateFingerprint(getPositions(),getOrders())!==tradeStateFingerprint(importSnapshot.positionStore[currentSymbol]||[],importSnapshot.orderStore[currentSymbol]||[]))&&
+        !persistTradeStores(positionStore,orderStore)){
+      throw new Error('TRADE_SNAPSHOT_ATOMIC_COMMIT_FAILED');
+    }
 
     // Quote-only media must never trigger a silent calculation from a previous
     // position basket. It is valid input for refreshing quotes, but not enough
@@ -8339,7 +9248,7 @@ $('mediaFile').addEventListener('change',async e=>{
     const quoteQuality=isVideo?(quoteCount?`安定スプレッド判定済み ${quoteCount}銘柄`:'安定価格を確定できた銘柄なし'):(quoteCount?'スクショ価格を検証済み':(Number.isFinite(tradeScreenPrice)?'トレード画面の現在価格を検証済み':'スクショ価格を検証済み'));
     const mediaState=quoteOnlyMedia
       ? '<span class="ok">✓ 気配値のみ更新完了</span><br><span class="warn">⚠ 現在ポジション/注文が今回の媒体にないためDEAD LINEは計算していません。</span>'
-      : (deadlineReady?'<span class="ok">DEAD LINE計算候補を生成</span>':(()=>{const miss=[];if(!positionDataValid)miss.push('現在ポジション');if(orderDataInvalid)miss.push('注文');if(!accountBalanceUsable())miss.push('口座残高');if(!(Number.isFinite(goldBid)&&Number.isFinite(goldAsk)))miss.push('Bid・Ask');if(!quoteRateFor(cfg()))miss.push('換算レート');return '<span class="warn">⚠ 読み込み・解析完了。ただし計算前提が揃っていないためDEAD LINEは安全停止中です。</span><br><span class="small">不足データ：'+(miss.join(' / ')||'計算条件')+'</span>'})());
+      : (deadlineReady?'<span class="ok" data-deadline-outcome>DEAD LINE計算候補を生成</span>':(()=>{const miss=[];if(!positionDataValid)miss.push('現在ポジション');if(orderDataInvalid)miss.push('注文');if(!accountBalanceUsable())miss.push('口座残高');if(!(Number.isFinite(goldBid)&&Number.isFinite(goldAsk)))miss.push('Bid・Ask');if(!quoteRateFor(cfg()))miss.push('換算レート');return '<span class="warn">⚠ 読み込み・解析完了。ただし計算前提が揃っていないためDEAD LINEは安全停止中です。</span><br><span class="small">不足データ：'+(miss.join(' / ')||'計算条件')+'</span>'})());
     const excludedText=isVideo?` / 無効フレーム除外 ${mediaQuality.excluded}件${mediaQuality.controlExcluded?`（コントロールセンター${mediaQuality.controlExcluded}件）`:''}`:'';
     const qualityText=isVideo?`有効 ${mediaQuality.usable}/${mediaQuality.expected}フレーム${excludedText}`:'スクショ1フレーム';
     const selectedPriceOk=Number.isFinite(goldBid)&&Number.isFinite(goldAsk);
@@ -8362,7 +9271,7 @@ $('mediaFile').addEventListener('change',async e=>{
       : Object.keys(quotes).length
       ? `<span class="ok">✓ ${currentSymbol.replace(/#$/,'')}価格 / 円換算の読取状態を更新。口座タイプ：${accountTypeLabel()}</span>`
       : `<span class="warn">今回の媒体から現在のBid/Askを確定できませんでした。古い価格は計算に使用しません。</span>`;
-    renderPositions(); renderOrders(); calc();
+    renderPositions(); renderOrders(); syncMediaTradeControls(); calc();
     // Never enable screenshot-delta additions before the final import gate.
     // A rejected full video must not become a trusted baseline.
     // Final gate MUST run before cleanup/reset. Otherwise Safari can clear the
@@ -8413,9 +9322,11 @@ $('mediaFile').addEventListener('change',async e=>{
         ? '<span class="err">✕ OCR起動失敗：'+String(window.__OCR_WORKER_DIAGNOSTIC__||err.cause?.message||'原因未取得').replace(/</g,'&lt;').slice(0,360)+'</span>'
         : err.message==='VIDEO_CONTROL_CENTER_ONLY'
           ? '<span class="warn">⚠ 動画内でiPhoneのコントロールセンターだけが検出されました。MT5画面が表示されている動画を読み込んでください。</span>'
+          : err.message==='VIDEO_NO_VALID_MT5_FRAME'
+          ? '<span class="warn">⚠ 動画は開けましたが、MT5の気配値・取引画面を確認できませんでした。「銘柄の詳細」だけの動画は口座比較のMT5「詳細」から、DEAD LINE用は気配値と取引一覧が写った動画を読み込んでください。</span>'
           : err.message.startsWith('VIDEO_')
           ? `<span class="err">✕ このブラウザで動画の画像を取得できませんでした。動画形式・端末の再生対応を確認してください。解析は確定していません。</span><details class="small"><summary>エラー詳細</summary>${String(err.message).replace(/</g,'&lt;')}</details>`
-          : `<span class="warn">XM画面を解析できませんでした。原因：${String(err.message||err).replace(/</g,'&lt;')}</span>`;
+          : `<span class="warn">${(err.verifiedReadOnlyRows?.positions?.length||err.verifiedReadOnlyRows?.orders?.length)?'OCRで確認した明細は下に表示します。DEAD LINEの計算は保留。理由：':'XM画面を解析できませんでした。原因：'}${String(err.message||err).replace(/</g,'&lt;')}</span>`;
     if(isVideo&&window.__VIDEO_CAPTURE_AUDIT){
       const capture=window.__VIDEO_CAPTURE_AUDIT,frames=capture.candidates||[];
       const diagnostic=document.createElement('div');diagnostic.className='small';
@@ -8449,6 +9360,7 @@ $('mediaFile').addEventListener('change',async e=>{
 
       }
     }
+    appendQuoteBlockedVideoRows(err.verifiedReadOnlyRows);
     const failedPreview=$('preview'); if(failedPreview){failedPreview.removeAttribute('src');failedPreview.style.display='none';}
     resetMediaPicker();
     calc();
@@ -9008,6 +9920,14 @@ function setFinalReleaseGate(report){
       el.innerHTML='<div class="gateTitle">✓ 最終整合性チェック PASS</div><div>'+(report.source==='additive-screenshot'?'基準動画と追加画像':'元動画')+'の証拠・口座残高・DEAD LINE・注文判定・価格シナリオの一致を確認しました。</div>';
       window.__releaseReady=true;
       const st=buildCurrentTradeState();
+      // The audit has independently confirmed zero live exposure; this is
+      // a successful import, not a numerical estimate or a calculation error.
+      if(report.validation?.flat===true){
+        const outcome=$('ocrStatus')?.querySelector('[data-deadline-outcome]');
+        if(outcome)outcome.textContent='現在のロスカットは対象外：保有0件（未約定は含めません）';
+        const explanation=el.querySelector('.gateTitle')?.nextElementSibling;
+        if(explanation)explanation.textContent='保有0件を確認しました。現在のロスカット値はありません。';
+      }
       const qCount=Math.max(0,Number(window.__lastImportQuoteCount)||0);
       setAnalysisPanelState('done','✓ 解析完了','');
       const summarySub=$('analysisSummarySub');
@@ -12134,7 +13054,7 @@ window.__XM_ACCOUNT_TYPE_TEST__=(()=>{
   const standardQuote=extractAllQuotesText(std);
   return {standard:a.type,kiwami:b.type,mixed:c.type,orderOnly:d.type,usdJpyNormalized:!!standardQuote['USDJPY#'],goldNormalized:!!standardQuote['GOLD#'],pass:a.type==='standard'&&b.type==='kiwami'&&c.type==='unknown'&&d.type==='unknown'&&!!standardQuote['USDJPY#']&&!!standardQuote['GOLD#']};
 })();
-window.__APP_BUILD__='v522-20261202';
+window.__APP_BUILD__='v531-20261204';
 window.__API_SELFTEST__={getPositions:typeof window.getPositions==='function',getOrders:typeof window.getOrders==='function',setPositions:typeof window.setPositions==='function',setOrders:typeof window.setOrders==='function',quoteMetaScope:typeof window.__quoteMeta==='object'};
 window.__V125_PENDING_ORDER_TEST__=(()=>{
   const t='GOLD# buy limit\n0.03 / 0 at 4577.90 placed\nGOLD# buy limit\n0.03 / 0 at 4528.25 placed\nGOLD# buy limit\n0.03 / 0 at 4603.95 placed';
@@ -12177,9 +13097,9 @@ window.__V125_SELFTEST__={
   atomicTradeSnapshot:typeof applyAuthoritativeTradeSnapshot==='function',
   transitionClassifier:typeof classifyTradeStateTransition==='function',
   fingerprint:typeof tradeStateFingerprint==='function',
-  build:'v522-20261202'
+  build:'v531-20261204'
 };
-window.__V125_POSITION_SESSION_TEST__={helpers:[normalizedPositionFingerprint,readVerifiedPositionSession,writeVerifiedPositionSession,hasVerifiedPositionSession,clearVerifiedPositionSession].every(fn=>typeof fn==='function'),maxAge:VERIFIED_POSITION_MAX_AGE_MS,build:'v522-20261202'};
+window.__V125_POSITION_SESSION_TEST__={helpers:[normalizedPositionFingerprint,readVerifiedPositionSession,writeVerifiedPositionSession,hasVerifiedPositionSession,clearVerifiedPositionSession].every(fn=>typeof fn==='function'),maxAge:VERIFIED_POSITION_MAX_AGE_MS,build:'v531-20261204'};
 if(!Object.values(window.__API_SELFTEST__).every(Boolean)){
   const missing=Object.entries(window.__API_SELFTEST__).filter(([,ok])=>!ok).map(([k])=>k);
   console.error('APP_API_INIT_FAILED',missing);
